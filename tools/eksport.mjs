@@ -66,12 +66,12 @@ if (report.evidence.length) {
 }
 
 const candidates = addTable({
-  name: "Tropy automatyczne", tableName: "TropyAutomatyczne",
-  title: "Wzmianki do sprawdzenia",
+  name: "Do sprawdzenia", tableName: "TropyAutomatyczne",
+  title: "Świadectwa do sprawdzenia",
   note: `Źródło: ${report.source}. OCR może zawierać błędy. Strona PDF pozwala przejść do skanu.`,
-  headers: ["Strona PDF", "Typ sygnału", "Odczyt", "Dopasowanie", "Kontekst do sprawdzenia", "Ocena OCR"],
-  rows: report.candidates.map((row) => [...row.slice(0, 5), row[6]]),
-  widths: [76, 151, 110, 150, 610, 84],
+  headers: ["Strona PDF", "Autor tekstu", "Tytuł", "Zakres", "Cytat", "Uzasadnienie"],
+  rows: report.candidates.filter((row) => row[11]).map((row) => [row[0], row[11], row[9], row[1], row[4], row[8]]),
+  widths: [76, 165, 185, 165, 440, 290],
   height: 75,
 });
 

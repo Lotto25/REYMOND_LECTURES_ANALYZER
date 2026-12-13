@@ -1,4 +1,5 @@
 {
+  "reader": "Władysław Stanisław Reymont",
   "source": "1883-1925 listy Reymonta z edycji zbiorowych 2.pdf",
   "title_patterns": [
     "\\bBolesław\\w*\\s+Śmiał\\w*\\b",

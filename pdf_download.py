@@ -11,6 +11,12 @@ from urllib.parse import quote, unquote, urljoin, urlsplit
 
 @contextmanager
 def download_pdf(url, limit):
+    with download_source(url, limit, pdf_only=True) as response:
+        yield response
+
+
+@contextmanager
+def download_source(url, limit, pdf_only=False):
     original = url
     for _ in range(6):
         parts = urlsplit(url)
@@ -51,7 +57,7 @@ def download_pdf(url, limit):
                     continue
                 if response.status != 200:
                     raise ValueError(f"Serwis zwrócił HTTP {response.status}. Pobierz PDF w przeglądarce i użyj „Dodaj PDF”.")
-                if response.getheader("Content-Type", "").lower().startswith("text/html"):
+                if pdf_only and response.getheader("Content-Type", "").lower().startswith("text/html"):
                     raise ValueError("To strona z opisem dokumentu. Otwórz ją i skopiuj bezpośredni adres PDF lub dodaj pobrany plik.")
                 if response.length is not None and response.length > limit:
                     raise ValueError("Ten PDF przekracza limit 2 GB.")

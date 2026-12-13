@@ -56,10 +56,12 @@ def verify():
     assert (133, "Krzyżacy", "Potwierdzony fragment") in signatures
     assert (614, "Lilla Weneda", "Potwierdzona lektura") in signatures
     assert (615, "Robinson (tak w liście)", "Wzmianka — otrzymał książkę") in signatures
-    candidates = {(row[0], row[1]) for row in report["candidates"]}
-    for number in [87, 133, 607, 614, 615, 745, 1214, 1293, 1695]:
-        assert (number, "Sygnał lektury") in candidates, number
-    assert (746, "Wariant tytułu") in candidates
+    from evidence import REPORT_VERSION, SCOPES, named_author
+    assert report["version"] == REPORT_VERSION
+    assert all(row[1] in SCOPES and named_author(row[11]) and row[4] for row in report["candidates"])
+    assert not any(row[0] == 615 and row[11] == "Walter Scott" for row in report["candidates"])
+    assert (87, "Komediantka", "Lektura własnego utworu") in signatures
+    assert (607, "Wyzwolenie", "Potwierdzona lektura") in signatures
     for row in report["evidence"]:
         assert row[7] == f"{source.as_uri()}#page={row[6]}"
     total_characters = sum(row[1] for row in checks)

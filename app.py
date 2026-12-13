@@ -21,13 +21,15 @@ from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import parse_qs, quote, unquote, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlencode, urljoin, urlsplit
 from urllib.request import urlopen
 from uuid import uuid4
 
 import pymupdf
 
 import research
+from evidence import (REPORT_VERSION, PROBABLE, SCOPES, UNKNOWN_TITLE,
+                      canonical_name, named_author, reviewed_scope, same_passage, words)
 from pdf_download import download_pdf
 
 
@@ -36,7 +38,7 @@ APP_ID = "reymont-reads-finder"
 PDF_NAME = "1883-1925 listy Reymonta z edycji zbiorowych 2.pdf"
 DEFAULT_AUTHOR = "Władysław Stanisław Reymont"
 MAX_PDF_SIZE = 2 * 1024**3
-PDF_ACCESS = threading.Lock()
+PDF_ACCESS = research.PDF_ACCESS
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -45,7 +47,7 @@ STATIC = {
 LOCAL_STATUSES = (
     "Potwierdzona lektura", "Potwierdzony fragment", "Potwierdzona lektura w toku",
     "Potwierdzona lektura prasowa", "Lektura własnego utworu", "Lektura według przypisu edytorskiego",
-    "Szczegółowa ocena utworu", "Cytat — zakres lektury nieustalony", "Wzmianka — zakres nieustalony",
+    "Szczegółowa ocena utworu", "Cytat — zakres lektury nieustalony", *SCOPES,
 )
 REYMONT_SURNAMES = {"reymont", "rejmont", "reyment", "rejment"}
 REYMONT_NAMES = {"w", "wl", "wlad", "wladyslaw", "s", "st", "stan", "stanislaw"}
@@ -123,10 +125,7 @@ class Source:
         return self.output / "strony.sqlite"
 
     def report_options(self, author):
-        options = ["--author", author]
-        if self.id == "pdf":
-            options.append("--known-titles-only")
-        return options
+        return ["--author", author]
 
 class Library:
     def __init__(self, path):
@@ -190,6 +189,7 @@ class Workspace:
         self.research_store = self.output / "kwerenda.json"
         self.workbook = path / "outputs" / "reymont" / "lektury-reymonta.xlsx"
         self.guard = threading.RLock()
+        self.checked_versions = set()
         self.jobs = {"research": {"status": "idle", "stage": "", "log": [], "revision": ""}}
 
     def sources(self):
@@ -226,8 +226,11 @@ class Workspace:
             for source in self.sources().values():
                 has_file = source.file.is_file()
                 has_report = source.report.is_file()
-                if has_file and not has_report and source.id not in self.jobs:
-                    self.start_pdf(source, "resume")
+                if has_file and source.id not in self.jobs and source.id not in self.checked_versions:
+                    if not has_report or read_json(source.report).get("version") != REPORT_VERSION:
+                        self.start_pdf(source, "resume")
+                    else:
+                        self.checked_versions.add(source.id)
                 status = self.jobs.get(source.id, {}).get("status", "success" if has_report else "idle")
                 result.append({"id": source.id, "name": source.name, "status": status, "available": has_file})
             return result
@@ -296,6 +299,17 @@ class Workspace:
             data = read_json(source.report) if source.report.exists() else {
                 "evidence": [], "candidates": [], "coverage": [],
             }
+            data["archive"] = []
+            evidence = []
+            for row in data["evidence"]:
+                scope = reviewed_scope(row[1], row[2])
+                if scope:
+                    evidence.append([*row, scope])
+                else:
+                    data["archive"].append(row)
+            data["evidence"] = evidence
+            if data.get("version") != REPORT_VERSION:
+                data["candidates"] = []
             data["source"] = source.name
             data["source_url"] = source.url
             data["source_available"] = source.file.is_file()
@@ -303,20 +317,84 @@ class Workspace:
             data["updated"] = datetime.fromtimestamp(source.report.stat().st_mtime).isoformat() if source.report.exists() else ""
             data["review_statuses"] = LOCAL_STATUSES
             data["reymont_rows"] = [index for index, row in enumerate(data["evidence"]) if subject_author(row[1], self.author)]
-            for key, page_column, link_column in (("evidence", 6, 7), ("candidates", 0, 5), ("coverage", 0, 7)):
+            data["own_candidate_rows"] = [index for index, row in enumerate(data["candidates"])
+                                          if len(row) > 11 and subject_author(row[11], self.author)]
+            for key, page_column, link_column in (("evidence", 6, 7), ("archive", 6, 7), ("candidates", 0, 5), ("coverage", 0, 7)):
                 for row in data[key]:
                     row[link_column] = f"{source.file.as_uri()}#page={row[page_column]}"
             return data
 
-    def research_records(self):
+    def research_records(self, include_archive=False):
         with self.guard:
             records = []
             if self.research_store.exists():
                 records = read_json(self.research_store)
             elif self.id == "reymont":
                 records = read_json(ROOT / "resources" / "research-start.json")
-            return {"records": records, "configured": bool(os.environ.get("OPENAI_API_KEY")),
+            if not include_archive:
+                records = [row for row in records if named_author(row.get("author"))]
+            return {"records": records, "scopes": SCOPES, "configured": bool(os.environ.get("OPENAI_API_KEY")),
                     "reymont_rows": [index for index, row in enumerate(records) if subject_author(row["author"], self.author)]}
+
+    def reading_authors(self, selected=""):
+        authors = {}
+
+        def add(name, title, quote_text, scope, checked, reason, source, location, page, url):
+            if not named_author(name) or scope not in SCOPES or not quote_text:
+                return
+            name = self.author if subject_author(name, self.author) else canonical_name(name)
+            group = authors.setdefault(author_key(name), {"name": name, "works": []})
+            reference = {"source": source, "location": location, "page": page, "url": url}
+            entry = {**reference, "title": title or UNKNOWN_TITLE, "quote": quote_text, "status": scope,
+                     "checked": checked, "reason": reason, "references": [reference]}
+            for work in group["works"]:
+                if words(work["title"]) != words(entry["title"]):
+                    continue
+                if work["url"] != url and min(len(words(quote_text).split()), len(words(work["quote"]).split())) < 7:
+                    continue
+                if not same_passage(work["quote"], quote_text):
+                    continue
+                refs = work["references"]
+                if reference not in refs:
+                    refs.append(reference)
+                if checked and not work["checked"]:
+                    work.update(entry, references=refs)
+                return
+            group["works"].append(entry)
+
+        with self.guard:
+            sources = [self.source(selected)] if selected else self.sources().values()
+            for source in sources:
+                if not source.report.is_file():
+                    continue
+                report = self.pdf_report(source)
+                query = urlencode({"author": self.id, "source": source.id})
+                path = f"/source.pdf?{query}" if source.file.is_file() else ""
+                for title, name, status, excerpt, location, printed, page, _, note, scope in report["evidence"]:
+                    if printed:
+                        location += f" · strona drukowana {printed}"
+                    reason = " · ".join(filter(None, (status if status != scope else "", note)))
+                    add(name, title, excerpt, scope, True, reason, source.name,
+                        location, page, f"{path}#page={page}" if path else "")
+                for row in report["candidates"]:
+                    page = row[0]
+                    add(row[11], row[9], row[4], row[1], False, row[8], source.name, row[10], page,
+                        f"{path}#page={page}" if path else "")
+            if not selected:
+                for record in self.research_records()["records"]:
+                    if record["status"] == "verified":
+                        add(record["author"], record["title"], record["quote"], record.get("scope", PROBABLE),
+                            True, record["note"], record["source"], record["location"], None, record["url"])
+
+        result = list(authors.values())
+        for author in result:
+            works = author["works"]
+            works.sort(key=lambda row: (SCOPES.index(row["status"]), not row["checked"]))
+            author["checked"] = sum(row["checked"] for row in works)
+            author["status"] = works[0]["status"]
+        result.sort(key=lambda row: (SCOPES.index(row["status"]), -row["checked"], author_key(row["name"])))
+        own_rows = [index for index, row in enumerate(result) if subject_author(row["name"], self.author)]
+        return {"records": result, "reymont_rows": own_rows}
 
     def start_pdf(self, source, mode):
         with self.guard:
@@ -403,8 +481,9 @@ class Workspace:
             if not isinstance(value, str) or len(value) > 4000:
                 raise ValueError("Sprawdź długość pól formularza.")
             record[field] = value.strip()
-        if not all(record[field] for field in ("title", "quote", "location")):
-            raise ValueError("Podaj tytuł, cytat i lokalizację w źródle.")
+        if not named_author(record["author"]) or not record["quote"] or not record["location"]:
+            raise ValueError("Podaj autora tekstu, cytat i lokalizację w źródle.")
+        record["title"] = record["title"] or UNKNOWN_TITLE
         if record["status"] not in LOCAL_STATUSES:
             raise ValueError("Wybierz prawidłowy status wzmianki.")
         for field in ("page", "printed"):
@@ -433,11 +512,14 @@ class Workspace:
 
     def add_web_records(self, records):
         with self.guard:
-            stored = self.research_records()["records"]
-            keys = {(record["title"].casefold(), record["url"], record["quote"]) for record in stored}
+            stored = self.research_records(include_archive=True)["records"]
+            def key_for(record):
+                return (author_key(record.get("author") or ""), record["title"].casefold(), record["url"], record["quote"])
+
+            keys = {key_for(record) for record in stored}
             count = 0
             for record in records:
-                key = (record["title"].casefold(), record["url"], record["quote"])
+                key = key_for(record)
                 if key in keys:
                     continue
                 stored.append({**record, "id": uuid4().hex})
@@ -447,13 +529,17 @@ class Workspace:
                 write_json(self.research_store, stored)
             return count
 
-    def update_web_status(self, identifier, status):
+    def update_web_status(self, identifier, status, scope=None):
         if status not in research.STATUSES:
             raise ValueError("Wybierz prawidłowy status wzmianki.")
         with self.guard:
-            records = self.research_records()["records"]
+            records = self.research_records(include_archive=True)["records"]
             for record in records:
                 if record["id"] == identifier:
+                    if status == "verified":
+                        if not named_author(record.get("author")) or scope not in SCOPES:
+                            raise ValueError("Potwierdź autora tekstu i zakres świadectwa.")
+                        record["scope"] = scope
                     record["status"] = status
                     write_json(self.research_store, records)
                     return
@@ -552,6 +638,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(workspace.pdf_report(workspace.source(source_id)))
             elif path == "/api/research":
                 self.send_json(workspace.research_records())
+            elif path == "/api/reading-authors":
+                self.send_json(workspace.reading_authors(params.get("source", [""])[0]))
             elif path == "/api/jobs":
                 with workspace.guard:
                     self.send_json(workspace.jobs)
@@ -575,18 +663,33 @@ class Handler(BaseHTTPRequestHandler):
                 report = workspace.pdf_report(source)
                 excluded = set(report["reymont_rows"]) if hide_reymont else set()
                 self.send_csv("lektury-reymonta-pdf.csv",
-                              ["Tytuł", "Autor", "Status", "Cytat", "List / okoliczność",
-                               "Strona drukowana", "Strona PDF", "Odsyłacz", "Uwagi", "Źródło PDF", "Adres pobrania", "Badany autor"],
+                              ["Tytuł", "Autor tekstu", "Status", "Cytat", "List / okoliczność",
+                               "Strona drukowana", "Strona PDF", "Odsyłacz", "Uwagi", "Zakres", "Źródło PDF", "Adres pobrania", "Badany autor"],
                               ([*row, source.name, source.url, workspace.author]
                                for index, row in enumerate(report["evidence"]) if index not in excluded))
             elif path == "/download/tropy.csv":
                 source = workspace.source(source_id)
+                report = workspace.pdf_report(source)
+                excluded = set(report["own_candidate_rows"]) if hide_reymont else set()
                 self.send_csv("tropy-reymonta.csv",
-                              ["Strona PDF", "Typ", "Odczyt", "Dopasowanie", "Kontekst", "Odsyłacz", "Ocena OCR",
-                               "Siła dowodu (%)", "Uzasadnienie", "Czego dotyczy", "Rodzaj przedmiotu",
-                               "Źródło PDF", "Adres pobrania", "Badany autor"],
-                              ([*row[:7], *(row[7:11] + ["", "", "", ""])[:4], source.name, source.url, workspace.author]
-                               for row in workspace.pdf_report(source)["candidates"]))
+                              ["Autor tekstu", "Tytuł", "Zakres", "Cytat", "Uzasadnienie", "Lokalizacja",
+                               "Strona PDF", "Odsyłacz", "Odczyt", "Ocena OCR", "Źródło PDF", "Adres pobrania", "Badany autor"],
+                              ([row[11], row[9], row[1], row[4], row[8], row[10], row[0], row[5], row[2],
+                                row[6], source.name, source.url, workspace.author]
+                               for index, row in enumerate(report["candidates"]) if index not in excluded))
+            elif path == "/download/autorzy-lektur.csv":
+                report = workspace.reading_authors(params.get("source", [""])[0])
+                excluded = set(report["reymont_rows"]) if hide_reymont else set()
+                origin = f"http://{self.headers.get('Host')}"
+                self.send_csv("autorzy-lektur.csv",
+                              ["Badany autor", "Autor tekstu", "Tekst", "Zakres", "Weryfikacja", "Cytat",
+                               "Uzasadnienie", "Źródło", "Lokalizacja", "Strona PDF", "Odsyłacze"],
+                              ([workspace.author, author["name"], row["title"], row["status"],
+                                "Sprawdzone" if row["checked"] else "Do sprawdzenia", row["quote"], row["reason"],
+                                row["source"], row["location"], row["page"],
+                                " | ".join(urljoin(origin, ref["url"]) for ref in row["references"] if ref["url"])]
+                               for index, author in enumerate(report["records"]) if index not in excluded
+                               for row in author["works"]))
             elif path == "/download/pokrycie.csv":
                 self.send_csv("pokrycie-reymonta.csv",
                               ["Strona PDF", "Status", "Znaki OCR", "Znaki PDF", "Ocena OCR",
@@ -595,11 +698,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/download/research.csv":
                 result = workspace.research_records()
                 excluded = set(result["reymont_rows"]) if hide_reymont else set()
-                headers = ["Tytuł", "Autor", "Cytat", "Źródło", "Lokalizacja", "URL", "Uwagi", "Status"]
+                headers = ["Tytuł", "Autor tekstu", "Cytat", "Źródło", "Lokalizacja", "URL", "Uwagi", "Status", "Zakres", "Kontrola cytatu"]
                 labels = {"candidate": "Do sprawdzenia", "verified": "Sprawdzone", "rejected": "Odrzucone"}
                 self.send_csv("lektury-reymonta-internet.csv", headers, [
-                    [record[field] for field in research.FIELDS] + [labels[record["status"]]]
-                    for index, record in enumerate(result["records"]) if index not in excluded
+                    [record[field] for field in research.FIELDS] + [labels[record["status"]], record.get("scope", PROBABLE), record.get("quote_check", "")]
+                    for index, record in enumerate(result["records"]) if index not in excluded and record["status"] != "rejected"
                 ])
             elif path == "/download/pilot.xlsx" and workspace.id == "reymont" and workspace.workbook.is_file():
                 self.send_data(200, workspace.workbook.read_bytes(),
@@ -676,7 +779,7 @@ class Handler(BaseHTTPRequestHandler):
                 if not workspace.add_web_records([{**record, "status": status}]):
                     raise ValueError("Ten cytat i źródło są już zapisane.")
             elif path == "/api/research/status":
-                workspace.update_web_status(data.get("id"), data.get("status"))
+                workspace.update_web_status(data.get("id"), data.get("status"), data.get("scope"))
             elif path == "/api/research/run":
                 key = os.environ.get("OPENAI_API_KEY")
                 if not key:

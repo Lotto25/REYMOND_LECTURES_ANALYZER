@@ -15,7 +15,7 @@ import pymupdf
 from PIL import Image, ImageOps
 from tesserocr import PSM, PyTessBaseAPI
 
-from evidence import EvidenceRanker
+from evidence import REPORT_VERSION, ReadingFinder, normalized
 
 
 READING = re.compile(
@@ -32,16 +32,6 @@ DIRECT = re.compile(
     r"lektur\w*|przejrzałem|przeglądałem|rozczyt\w*|zaczyt\w*|"
     r"połykam|pochłonąłem|zajrzałem|j['’]ai lu|gelesen|ich las|i (?:have )?read)\b",
     re.IGNORECASE,
-)
-READ_ACTION = re.compile(
-    r"\b(?:czyta\w*|przeczyta\w*|przejrza\w*|przegląda\w*|studiowa\w*|"
-    r"zapozna\w*\s+się\s+z|wraca\w*\s+do)\b", re.IGNORECASE,
-)
-QUOTED_TITLE = re.compile(r'[„«»“"]([^„«»“”".!?]{2,130})[”»«"]')
-CAPITALIZED_TITLE = re.compile(
-    r"^\s+(?:(?:właśnie|już|cał[ąye]|ponownie|sobie)\s+)*"
-    r"([A-ZĄĆĘŁŃÓŚŹŻ][\w-]*(?: (?:z|i|w|o|nad|pod|oraz) [A-ZĄĆĘŁŃÓŚŹŻ][\w-]*"
-    r"| [A-ZĄĆĘŁŃÓŚŹŻ][\w-]*){0,5})\b"
 )
 
 
@@ -79,13 +69,17 @@ def init_ocr(pdf, tessdata, dpi, language):
     resolution = dpi
 
 
+def page_ocr_text(page, ocr_engine, dpi):
+    pixmap = page.get_pixmap(dpi=dpi, colorspace=pymupdf.csGRAY)
+    ocr_engine.SetImage(Image.frombytes("L", (pixmap.width, pixmap.height), pixmap.samples))
+    ocr_engine.SetSourceResolution(dpi)
+    return ocr_engine.GetUTF8Text().strip()
+
+
 def ocr_page(number):
     try:
         page = document[number - 1]
-        pixmap = page.get_pixmap(dpi=resolution, colorspace=pymupdf.csGRAY)
-        engine.SetImage(Image.frombytes("L", (pixmap.width, pixmap.height), pixmap.samples))
-        engine.SetSourceResolution(resolution)
-        text = engine.GetUTF8Text().strip()
+        text = page_ocr_text(page, engine, resolution)
         return number, text, page.get_text(sort=True).strip(), engine.MeanTextConf(), None
     except Exception as exc:
         return number, "", "", None, str(exc)
@@ -171,11 +165,6 @@ def index_pages(args):
             raise SystemExit(f"Strony zakończone błędem: {errors}. Ponów polecenie, aby je przetworzyć.")
 
 
-def normalized(text):
-    text = re.sub(r"(?<=\w)[-\u00ad][ \t]*(?:\r?\n[ \t]*)+(?=\w)", "", text)
-    return " ".join(text.split())
-
-
 def read_index(index):
     with sqlite3.connect(index.resolve(strict=True).as_uri() + "?mode=ro", uri=True) as db:
         metadata = dict(db.execute("SELECT key, value FROM metadata"))
@@ -227,22 +216,7 @@ def retry(args):
                         print(f"Zapisano drugi odczyt {position}/{len(pending)}.", flush=True)
 
 
-def possible_titles(text):
-    for action in READ_ACTION.finditer(text):
-        after = re.split(r"(?<=[.!?;])\s", text[action.end():action.end() + 180], maxsplit=1)[0]
-        quoted = list(QUOTED_TITLE.finditer(after))
-        if quoted and quoted[0].start() < 65:
-            for title in quoted:
-                yield title.group(1).strip(), action.start(), action.end() + title.end()
-        else:
-            title = CAPITALIZED_TITLE.match(after)
-            if title:
-                yield title.group(1), action.start(), action.end() + title.end()
-
-
-def matches(source, pages, patterns, reviewed=None, author=""):
-    surname = re.findall(r"[^\W\d_]+", author)[-1] if author else ""
-    subject = re.compile(rf"\b{re.escape(surname)}(?:a|owi|em|u|ie)?\b", re.IGNORECASE) if surname else None
+def matches(source, pages, patterns, reviewed=None):
     for number, ocr, embedded, confidence, error, alternate, alternate_confidence in pages:
         if error is not None:
             continue
@@ -253,15 +227,6 @@ def matches(source, pages, patterns, reviewed=None, author=""):
             layers += tuple(("Sprawdzony cytat", quote, None) for quote in reviewed.get(number, ()))
         for layer, text, score in layers:
             text = normalized(text)
-            if author:
-                for title, start, end in possible_titles(text):
-                    snippet = text[max(0, start - 110):end + 150].strip()
-                    key = ("Tytuł", title.casefold(), snippet.casefold())
-                    if key in seen:
-                        continue
-                    seen.add(key)
-                    category = "Możliwy tytuł · nazwisko w pobliżu" if subject and subject.search(snippet) else "Możliwy tytuł"
-                    yield (number, category, layer, title, snippet, f"{source.as_uri()}#page={number}", score)
             for label, pattern in patterns:
                 for match in pattern.finditer(text):
                     snippet = text[max(0, match.start() - 165):match.end() + 230].strip()
@@ -320,7 +285,7 @@ def export(args):
             raise SystemExit(f"Brak odczytu strony PDF {number} wskazanej w tabeli dowodów.")
         if not row["title"] or not row["quote"] or not row["location"] or not row["status"]:
             raise SystemExit(f"Niekompletny dowód na stronie PDF {number}.")
-        key = (number, row["title"], row["quote"])
+        key = (number, row.get("author"), row["title"], row["quote"])
         if key in seen:
             raise SystemExit(f"Powtórzony dowód na stronie PDF {number}: {row['title']}.")
         seen.add(key)
@@ -329,22 +294,10 @@ def export(args):
             row.get("printed"), number, f"{source.as_uri()}#page={number}", row.get("note"),
         ])
     evidence.sort(key=lambda row: row[6])
-    patterns = [("Tekst", READING)]
-    known_titles = None
-    if review.get("title_patterns"):
-        titles = "|".join(f"(?:{pattern})" for pattern in review["title_patterns"])
-        known_titles = re.compile(titles, re.IGNORECASE)
-        patterns.append(("Wariant tytułu", known_titles))
-    title_subject = "" if args.known_titles_only else args.author
-    candidates = list(matches(source, pages, patterns, author=title_subject))
-    if args.author:
-        document = pymupdf.open(source) if source.is_file() else nullcontext(None)
-        with document as pdf:
-            ranker = EvidenceRanker(pdf, pages, args.author, known_titles)
-            candidates = [(*row, *ranker.assess(row)) for row in candidates]
-    priority = {"Możliwy tytuł · nazwisko w pobliżu": 0, "Możliwy tytuł": 1,
-                "Sygnał lektury": 2, "Wariant tytułu": 3}
-    candidates.sort(key=lambda row: (-(row[7] if args.author else 0), priority.get(row[1], 4), row[0]))
+    document = pymupdf.open(source) if source.is_file() else nullcontext(None)
+    with document as pdf:
+        finder = ReadingFinder(pdf, pages, args.author, review)
+        candidates = finder.find(source, pages)
     coverage = []
     for number in range(1, total + 1):
         ocr, embedded, confidence, error, alternate, alternate_confidence = recorded.get(
@@ -357,7 +310,8 @@ def export(args):
                          f"{source.as_uri()}#page={number}"])
     args.output.parent.mkdir(parents=True, exist_ok=True)
     with args.output.open("w", encoding="utf-8") as stream:
-        json.dump({"source": source.name, "evidence": evidence, "candidates": candidates,
+        json.dump({"version": REPORT_VERSION, "reader": args.author, "source": source.name,
+                   "evidence": evidence, "candidates": candidates,
                    "coverage": coverage}, stream, ensure_ascii=False)
     print(f"Dowody: {len(evidence)}, dopasowania: {len(candidates)}, "
           f"strony z zapisanym odczytem: {len(recorded)}/{total}.")
@@ -408,8 +362,8 @@ def main():
     report.add_argument("--index", type=Path, default=Path("output/strony.sqlite"))
     report.add_argument("--reviewed", type=Path, default=Path("resources/zweryfikowane.json"))
     report.add_argument("--output", type=Path, default=Path("output/raport.json"))
-    report.add_argument("--author", default="", help="Nazwisko badanego autora do wyróżnienia dopasowań")
-    report.add_argument("--known-titles-only", action="store_true", help="Użyj zapisanych wariantów tytułów bez nowych propozycji")
+    report.add_argument("--author", default="Władysław Stanisław Reymont", help="Badany czytelnik")
+    report.add_argument("--known-titles-only", action="store_true", help=argparse.SUPPRESS)
     report.set_defaults(run=export)
     view = commands.add_parser("show", help="Odczyt wskazanej strony i jej sąsiadów")
     view.add_argument("number", type=int)

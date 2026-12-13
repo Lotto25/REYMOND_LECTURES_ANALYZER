@@ -8,43 +8,31 @@ Każdy profil skupia źródła dotyczące badanego autora. Po dodaniu PDF z dysk
 
 1. **Odczyt każdej strony.** Polecenie `index` renderuje stronę w skali szarości przy 240 DPI i uruchamia polski OCR Tesseract. Zapisuje w SQLite numer strony PDF, wynik OCR, tekst już osadzony w PDF oraz ocenę OCR lub błąd. Ponowne uruchomienie wznawia pracę od brakujących stron i stron zakończonych błędem.
 2. **Odczyt kontrolny.** Polecenie `retry` wybiera stronę, jeśli ocena pierwszego OCR jest poniżej 85, odczyt ma mniej niż 220 znaków lub stosunek szerokości do wysokości przekracza 1,18. Drugi przebieg używa 300 DPI i zwiększa kontrast. Na szerokim skanie szuka przerwy pośrodku i może odczytać obie połówki osobno. Zachowuje obie wersje OCR.
-3. **Szukanie tropów.** Aplikacja przeszukuje każdy odczyt strony osobno. Łączy wyrazy podzielone na końcu wiersza i ujednolica odstępy. Szuka sygnałów takich jak „czytałem”, ogólnych słów takich jak „książka” i zapisanych wariantów znanych tytułów. W nowych PDF-ach wychwytuje także możliwe tytuły w cudzysłowie lub zaczynające się wielką literą bezpośrednio po czasowniku lektury. Pierwszeństwo mają te, przy których pojawia się nazwisko badanego autora. Identyczne fragmenty są łączone w obrębie kategorii i strony.
-4. **Sprawdzenie dowodu.** Otwórz skan i ustal, kto czytał, czego dotyczy wzmianka i jaki zakres lektury potwierdza tekst. Potem zapisz tytuł, cytat, status, numer strony PDF oraz numer drukowany, gdy jest widoczny. Samo wystąpienie tytułu lub nazwiska pozostaje tropem do sprawdzenia.
-5. **Raport.** Polecenie `export` sprawdza kompletność wpisanych pól, obecność stron w indeksie i powtórzenia ręcznych wpisów. Panel pokazuje trzy tabele dla konkretnego źródła. **Sprawdzone cytaty**, **Tropy automatyczne** i **Pokrycie PDF** można pobrać w CSV.
+3. **Kto czyta.** Program szuka zdania o lekturze z nazwiskiem badanej osoby albo jej podpisanej wypowiedzi. Dla zapisków rozpoznanych na podstawie nagłówka lub oznaczonego zbioru listów uwzględnia też pierwszą osobę. Jeśli są dostępne dane o rozmiarze druku, wykorzystuje je do oddzielenia tekstu głównego od przypisów. Odsiewa m.in. zaprzeczenia, pytania i wypowiedzi innych osób.
+4. **Czyj tekst.** Autor wynika z dopełnienia czasownika, nazwy gatunku z nazwiskiem, przypisu, biogramu w dokumencie lub słownika wybranych tytułów. Do automatycznej tabeli trzeba wskazać autora i fragment źródła. Tytuł może pozostać otwarty. Każda propozycja wymaga sprawdzenia. Własny utwór, np. „Komediantka” w liście na stronie PDF 87, także spełnia warunki.
+5. **Powiązanie.** Program sprawdza poprzedzający tekst, numer przypisu i w wybranych przypadkach kolejną stronę. Łączy powtarzające się odczyty OCR i warstwy PDF. W zbiorczym zestawieniu porównuje autorów, tytuły i brzmienie cytatów, zachowując odsyłacze do przedruków. Ten sam tytuł u różnych autorów pozostaje rozdzielony.
+6. **Kontrola.** W zestawieniu kliknij nazwisko i otwórz stronę. W źródle PDF przejdź do **Do sprawdzenia**, otwórz wpis i wybierz **Dodaj sprawdzony cytat**. Sprawdź transkrypcję, autora, tytuł, zakres i lokalizację. Zachowane starsze wzmianki o otrzymaniu książki, streszczeniach i tekstach anonimowych można odczytać w archiwum danego PDF-u.
 
-Kod zasad wyszukiwania i odczytu jest w [main.py](../main.py). Pełne polecenia odtworzenia tabeli są w [README](../README.md).
+## Co dokładnie poświadcza cytat
 
-**Siła dowodu** jest oceną reguł wyrażoną w procentach. Najwyższa ocena wymaga wyraźnej deklaracji lektury w pierwszej osobie, rozpoznawalnej nazwy lub autora i zgodności z tekstem głównym dokumentu rozpoznanego jako osobiste zapiski badanego autora. Reguły obniżają ocenę m.in. dla zaprzeczeń, cytowanych wypowiedzi i deklaracji bez potwierdzenia w tekście głównym. Skan bez warstwy tekstowej daje mniej danych o rozkładzie przypisów. Ocena pomaga kolejować kontrolę i nie jest pomiarem statystycznym. Status sprawdzonego cytatu nadaje się po weryfikacji strony. [Kod reguł oceny](../evidence.py)
+| Zakres | Przykład |
+|---|---|
+| Deklaracja lektury | Reymont mówi o czytaniu Homera. Na s. PDF 379 dziennika brak identyfikacji utworu. |
+| Przeczytany fragment | Z pamiętnika Rossiego wskazuje początek, s. PDF 43 dziennika. |
+| Lektura w toku | Autor opisuje bieżącą lekturę. |
+| Lektura prawdopodobna | O artykule Matuszewskiego Reymont pisze „połknąłem od razu”, s. PDF 179. To interpretacja kontekstu. |
+| Znajomość fragmentu | Przytacza wiersz Konopnickiej z pamięci, s. PDF 374. Sposób poznania wiersza pozostaje otwarty. |
 
-**Czego dotyczy** pokazuje nazwę znajdowaną przy sygnale lektury. Program wykorzystuje m.in. opis tekstu, nazwę pisma, autora i znane warianty tytułów. Zachowuje formę ze źródła, np. „Homera”, jeśli tytuł utworu pozostaje nieustalony. Przy samym sygnale lektury bez uchwytnej nazwy pole informuje, że tytuł i autor pozostają nieustaleni.
+Weryfikacja transkrypcji i zakres lektury są osobnymi informacjami. Zestawienie pokazuje najwyżej sklasyfikowane świadectwo każdego autora. Szczegóły zawierają pełny wykaz i źródła.
 
-Panel może ukryć utwory badanego autora w sprawdzonych cytatach i wynikach internetowych na podstawie kolumny **Autor**. Filtr wpływa na widok i pobierany CSV.
+## Kwerenda internetowa
 
-## Gdzie sprawdzić, czy coś umyka
+Przy automatycznej kwerendzie aplikacja wymaga autora tekstu, odsyłacza z wyników wyszukiwania i lokalizacji. Porównuje ciąg co najmniej czterech słów po normalizacji odstępów, wielkości liter, podziału wierszy i interpunkcji. Dla PDF sprawdza podaną stronę pliku oraz w razie potrzeby OCR tej strony. Dla HTML sprawdza treść strony. Niedostępny plik, błędny OCR lub dokument powyżej 48 MB może wymagać ręcznego dodania. Przed akceptacją sprawdź w oryginale miejsce cytatu, tożsamość mówiącego i kontekst. Automatycznie znaleziony fragment pojawi się w zestawieniu po zatwierdzeniu.
 
-| Przypadek | Jak zachowuje się obecna wersja | Co sprawdzić w PDF |
-|---|---|---|
-| Tytuł i informacja o czytaniu wypadają na różnych stronach | Wyszukiwanie działa w obrębie jednej strony PDF. Sąsiednie strony można otworzyć poleceniem `show`. | Cytat na końcu strony i wyjaśnienie tytułu w przypisie na następnej. |
-| Wzmianka jest pośrednia albo inaczej sformułowana | Kandydat pojawi się, gdy tekst pasuje do jednej z reguł lub zapisanych odmian tytułu. | Omówienie utworu, cytat z pamięci albo nawiązanie bez czasownika „czytać”. |
-| Ktoś inny czytał albo Reymont dopiero planował czytać | Słowo może wygenerować trop. Osobę i zakres lektury ustala się przy sprawdzeniu kontekstu. | Prośba „proszę przeczytać”, wypowiedź adresata, przekład lub pierwszy odcinek. |
-| OCR zniekształca tytuł lub miesza kolejność kolumn | Drugi OCR daje dodatkową wersję wybranych skanów. Dopasowanie nadal zależy od rozpoznanych znaków. | Drobne przypisy, kursywa, rozkładówki i ucięte marginesy. |
-| Ta sama wzmianka pojawia się kilka razy | Identyczne fragmenty na jednej stronie są usuwane w obrębie kategorii. Różnice OCR lub przedruki mogą dać kilka wierszy. | Ten sam list z dwóch wydań i kilka dopasowań w jednym akapicie. |
+## Ograniczenia i kontrola pominięć
 
-Przykład z arkusza. Na stronie PDF **133** są wzmianki o kilku utworach. Przy *Krzyżakach* Reymont pisze, że czytał „numer pierwszy”, więc wpis dotyczy pierwszego odcinka. Osobne wiersze dla utworów cytowanych lub ocenianych pośrednio mają odpowiednie statusy.
+Reguły korzystają z ograniczonego słownika autorów i tytułów oraz informacji w danym źródle. Nietypowa odmiana, błędne znaki, mieszane autorstwo listów, cytat wewnątrz cytatu, tekst rozdzielony między kolumnami i dalekie przypisy mogą zmienić wynik. W razie wątpliwości sprawdź oryginał. **Pokrycie PDF** służy do kontroli odczytu. Dokładność czytania liter i kompletność wykrycia lektur wymagają osobnych pomiarów.
 
-Żeby zmierzyć kompletność, trzeba ręcznie oznaczyć wszystkie wzmianki na próbce całych stron, a potem porównać je z tropami programu. Wtedy można policzyć, ile wzmianek program znalazł, ile pominął i ile tropów dotyczyło czegoś innego.
+W pilotażu na listach sprawdzono 44 cytaty. Indeks ma 1 697 stron. Dla ośmiu krótkich fragmentów zgodność OCR po pominięciu cyfr i interpunkcji wyniosła 95,8%. Do oceny kompletności trzeba niezależnie oznaczyć świadectwa na całych stronach i porównać je z wynikiem automatu.
 
-## Wyniki pilotażu na listach Reymonta
-
-Pilotaż zapisał tekst OCR dla 1 697 stron. Raport ma 44 ręcznie sprawdzone wzmianki i 3 031 automatycznych dopasowań. Zgodność OCR w próbce ośmiu fragmentów wyniosła 95,8% po pominięciu cyfr i interpunkcji. Pomiar dotyczy odczytu tekstu. Kompletność wykrywania wszystkich lektur wymaga niezależnie oznaczonej próbki stron.
-
-Sprawdzenie na obecnym komputerze, w PowerShell z katalogu projektu:
-
-```powershell
-& .\.venv\Scripts\python.exe main.py show 133 --context 0
-& .\.venv\Scripts\python.exe main.py search --pattern 'Krzyżak\w*' --output output/krzyzacy.csv
-```
-
-Pierwsze polecenie pokaże odczyt strony 133. Drugie zapisze dopasowania w `output/krzyzacy.csv`. Gotowy raport można otworzyć od razu z [pliku Excel](../outputs/reymont/lektury-reymonta.xlsx).
-
-W panelu kliknij trop, aby przejść do odpowiedniej strony PDF. Paczkę instalacyjną i sposób przenoszenia danych opisuje [instrukcja obsługi](instrukcja-obslugi-reymont.html).
+[Kod OCR](../main.py) · [Reguły analizy](../evidence.py) · [Instrukcja obsługi](instrukcja-obslugi-reymont.html)

@@ -30,16 +30,19 @@ Na Windows uruchom `Uruchom-panel.cmd`, a na macOS `Uruchom-panel.command`. Prze
 - Log pod nagłówkiem śledzi najnowszy wpis. Przytrzymaj pasek przewijania, aby przejrzeć starsze linie. Po puszczeniu log wróci do najnowszego wpisu. Po zakończeniu w **Pokryciu PDF** można odfiltrować strony z oceną pierwszego OCR poniżej 80, wpisując **Sprawdź odczyt** pod kolumną **Status odczytu**.
 - **Research internetowy** przygotowuje wyszukiwanie dla wybranego autora. Po znalezieniu bezpośredniego adresu wybierz **Pobierz PDF z adresu**. Aplikacja zapisze dokument i jego adres, doda go do listy źródeł i automatycznie wykona analizę. Przy adresie do katalogu lub serwisie wymagającym zalogowania pobierz plik w przeglądarce i użyj **Dodaj PDF**.
 - W obu widokach pole pod nagłówkiem filtruje kolumnę na bieżąco. Kliknięcie nagłówka zmienia kolejność.
-- W tabeli **Tropy automatyczne** kolumna **Czego dotyczy** podaje tytuł, autora albo opis czytanego tekstu, który można powiązać ze wzmianką. Jeśli program rozpoznał tylko sygnał, pokazuje **Tytuł i autor nieustalone**. Pod nagłówkiem **Siła dowodu** wpisz **Mocny trop**, aby wyświetlić najwyżej ocenione przypadki. Szczegóły tropu zawierają uzasadnienie. Aby przeliczyć starszy raport, wybierz **Ponów analizę → Wznów i odśwież**.
-- **Ukryj utwory badanego autora** działa w sprawdzonych cytatach i w researchu na podstawie kolumny **Autor**. Uwzględnia je również **Pobierz CSV**. Pozostałe filtry tekstowe działają w tabeli na ekranie. **Excel z pilotażu** otwiera wcześniej przygotowany arkusz Reymonta, gdy plik znajduje się w projekcie.
+- Ekran startowy **Autorzy lektur** grupuje świadectwa według autora czytanego tekstu. Z menu **Źródło** wybierz konkretny PDF albo wszystkie PDF-y i internet. Kliknij nazwisko, aby otworzyć cytaty i odsyłacze. Identyczny fragment listu przytoczony w opracowaniu może mieć dwa odsyłacze przy jednym świadectwie.
+- **Zakres** opisuje treść dowodu. Deklaracja lektury może dotyczyć autora bez ustalonego tytułu. Oddzielne etykiety wskazują fragment, lekturę w toku, wniosek pośredni oraz znajomość fragmentu z cytatu. **Kontrola cytatów** mówi, czy człowiek sprawdził zapis.
+- Przy każdym PDF-ie znajdziesz **Sprawdzone cytaty**, **Do sprawdzenia** i **Pokrycie PDF**. W **Archiwum cytatów** pozostają dawne ręczne wpisy bez rozpoznanego autora oraz m.in. świadectwa otrzymania książki. Przy pierwszym otwarciu nowej wersji panel odświeża starsze raporty na podstawie dostępnych PDF-ów i indeksów.
+- Przełącznik **Ukryj utwory badanego autora** obejmuje wyświetlane wyniki oraz CSV. Własne utwory są domyślnie widoczne. Pola tekstowe filtrują tabelę na ekranie. Po wyborze źródła w zestawieniu autorów CSV obejmuje ten plik.
+- [Zasady analizy i ograniczenia](docs/algorytm.md) opisują, kiedy automat dopuszcza świadectwo. Skuteczność zależy od jakości skanu, sposobu zapisu lektury, rozpoznania czytelnika i dostępnych informacji o autorze tekstu.
 
-Opcjonalna automatyczna kwerenda pojawi się po uruchomieniu panelu z ustawioną zmienną środowiskową `OPENAI_API_KEY`. Przycisk wysyła zapytanie do OpenAI Responses API i zapisuje wyniki z odsyłaczami jako tropy do sprawdzenia. Żądanie API może generować opłaty. Model można ustawić przez `REYMONT_RESEARCH_MODEL`. [Dokumentacja wyszukiwania OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search).
+Opcjonalna automatyczna kwerenda pojawi się po uruchomieniu panelu z ustawioną zmienną środowiskową `OPENAI_API_KEY`. Przycisk wysyła zapytanie do OpenAI Responses API i porównuje słowa cytatu z treścią strony lub wskazaną stroną PDF (także przez OCR). Sprawdź tożsamość mówiącego i zakres w źródle. Do zbiorczego widoku autorów trafiają sprawdzone wpisy internetowe. Żądanie API może generować opłaty. Model można ustawić przez `REYMONT_RESEARCH_MODEL`. [Dokumentacja wyszukiwania OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search).
 
 ## Wyniki
 
-- `outputs/reymont/lektury-reymonta.xlsx` zawiera cytaty sprawdzone na skanach, automatyczne tropy i wykaz stron objętych OCR.
+- `outputs/reymont/lektury-reymonta.xlsx` to archiwalny arkusz pilotażowy. Bieżące świadectwa pobierzesz w CSV z panelu.
 - `output/strony.sqlite` zawiera odczyt tekstu, w tym warstwę PDF i drugi OCR wykonany na wybranych stronach.
-- `resources/zweryfikowane.json` zawiera ręcznie sprawdzone cytaty, ich lokalizację, zakres lektury oraz warianty tytułów używane w wyszukiwaniu. Cytaty zachowują brzmienie druku z pominięciem numerów przypisów i dzielenia wyrazów na końcu wiersza.
+- `resources/zweryfikowane.json` zawiera ręcznie sprawdzone cytaty, ich lokalizację, zakres lektury oraz warianty tytułów z pilotażu. Cytaty zachowują brzmienie druku z pominięciem numerów przypisów i dzielenia wyrazów na końcu wiersza.
 - Nowe profile, ich pliki PDF, indeksy i wyniki są w `output/autorzy`; dodatkowe pliki w profilu Reymonta są w `output/zrodla`. Zachowaj te foldery przy przenoszeniu pracy.
 
 ## Użycie w PowerShell
@@ -50,7 +53,7 @@ Opcjonalna automatyczna kwerenda pojawi się po uruchomieniu panelu z ustawioną
 & .\.venv\Scripts\python.exe main.py search --pattern 'Warszawski Ira-Paine' --reviewed resources/zweryfikowane.json --output output/ira-paine.csv
 ```
 
-`show` domyślnie pokazuje też sąsiednie strony. `search` zapisuje tropy w `output/tropy.csv`. Automatyczne dopasowanie wskazuje fragment do sprawdzenia. Ocena OCR pomaga wybrać strony do kontroli, a zgodność cytatu ustala się ze skanem.
+`show` domyślnie pokazuje też sąsiednie strony. `search` zapisuje tropy w `output/tropy.csv`. To diagnostyczna lista surowych trafień słów, dostępna z wiersza poleceń. Ocena OCR pomaga wybrać strony do kontroli, a zgodność cytatu ustala się ze skanem.
 
 ### Odtworzenie indeksu i raportu
 
