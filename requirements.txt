@@ -1,3 +1,4 @@
-pymupdf==2.2
+pymupdf==2.2; sys_platform != "darwin"
+pymupdf==1.27.2.3; sys_platform == "darwin"
 Pillow==13.0.0
 tesserocr==2.13.0

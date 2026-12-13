@@ -2,9 +2,12 @@
 
 import argparse
 import csv
+import hashlib
+import http.client
 import io
 import json
 import os
+import queue
 import re
 import shutil
 import socket
@@ -15,21 +18,26 @@ import threading
 import unicodedata
 import webbrowser
 from datetime import datetime
+from dataclasses import dataclass
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.error import URLError
-from urllib.parse import parse_qs, urlsplit
+from urllib.parse import parse_qs, quote, unquote, urlsplit
 from urllib.request import urlopen
 from uuid import uuid4
 
 import pymupdf
 
 import research
+from pdf_download import download_pdf
 
 
 ROOT = Path(__file__).resolve().parent
 APP_ID = "reymont-reads-finder"
 PDF_NAME = "1883-1925 listy Reymonta z edycji zbiorowych 2.pdf"
+DEFAULT_AUTHOR = "Władysław Stanisław Reymont"
+MAX_PDF_SIZE = 2 * 1024**3
+PDF_ACCESS = threading.Lock()
 STATIC = {
     "/": ("index.html", "text/html; charset=utf-8"),
     "/app.js": ("app.js", "text/javascript; charset=utf-8"),
@@ -59,6 +67,21 @@ def reymont_author(author):
     return False
 
 
+def author_key(name):
+    folded = unicodedata.normalize("NFKD", name.casefold().replace("ł", "l"))
+    return " ".join(re.findall(r"[^\W\d_]+", "".join(c for c in folded if not unicodedata.combining(c))))
+
+
+def subject_author(author, subject):
+    if subject == DEFAULT_AUTHOR:
+        return reymont_author(author)
+    if not isinstance(author, str):
+        return False
+    name = author_key(subject).split()
+    return any(author_key(part).split() in (name, name[-1:], [name[-1], *name[:-1]])
+               for part in re.split(r"\s+(?:i|oraz|and)\s+|[;/&+]", author, flags=re.IGNORECASE))
+
+
 def read_json(path):
     return json.loads(path.read_text(encoding="utf-8-sig"))
 
@@ -83,42 +106,227 @@ def csv_data(headers, rows):
     return stream.getvalue().encode("utf-8-sig")
 
 
-class Workspace:
+@dataclass(frozen=True)
+class Source:
+    id: str
+    name: str
+    file: Path
+    output: Path
+    manifest: Path
+    url: str = ""
+
+    @property
+    def report(self):
+        return self.output / "raport.json"
+
+    @property
+    def index(self):
+        return self.output / "strony.sqlite"
+
+    @property
+    def endpoint(self):
+        return f"/source.pdf?source={self.id}"
+
+
+class Library:
     def __init__(self, path):
         self.path = path
-        self.output = path / "output"
-        self.source = path / "resources" / PDF_NAME
-        self.manifest = path / "resources" / "zweryfikowane.json"
-        self.report = self.output / "raport.json"
-        self.index = self.output / "strony.sqlite"
+        self.guard = threading.RLock()
+        self.profiles = path / "output" / "autorzy"
+        self.tasks = queue.Queue()
+        self.workspaces = {"reymont": Workspace(path, "reymont", DEFAULT_AUTHOR, self.tasks)}
+        for profile in sorted(self.profiles.glob("*/autor.json")):
+            data = read_json(profile)
+            self.workspaces[profile.parent.name] = Workspace(path, profile.parent.name, data["name"], self.tasks)
+        threading.Thread(target=self.process_sources, daemon=True).start()
+        for workspace in self.workspaces.values():
+            workspace.list_sources()
+
+    def process_sources(self):
+        while True:
+            workspace, source, mode = self.tasks.get()
+            try:
+                with workspace.guard:
+                    workspace.jobs[source.id].update(status="running", stage="Przygotowanie")
+                workspace.run_job(source.id, workspace.run_pdf, (source, mode))
+            finally:
+                self.tasks.task_done()
+
+    def list_authors(self):
+        with self.guard:
+            return [{"id": key, "name": value.author} for key, value in self.workspaces.items()]
+
+    def workspace(self, author):
+        with self.guard:
+            if author not in self.workspaces:
+                raise ValueError("Nie znaleziono tego autora.")
+            return self.workspaces[author]
+
+    def add_author(self, name):
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 120 or not author_key(name):
+            raise ValueError("Podaj imię i nazwisko lub nazwisko autora.")
+        name = " ".join(name.split())
+        key = author_key(name)
+        with self.guard:
+            for identifier, workspace in self.workspaces.items():
+                if key == author_key(workspace.author) or (identifier == "reymont" and reymont_author(name)):
+                    return {"id": identifier, "name": workspace.author}
+            identifier = uuid4().hex
+            write_json(self.profiles / identifier / "autor.json", {"name": name})
+            self.workspaces[identifier] = Workspace(self.path, identifier, name, self.tasks)
+            return {"id": identifier, "name": name}
+
+
+class Workspace:
+    def __init__(self, path, identifier, author, tasks):
+        self.path = path
+        self.id = identifier
+        self.author = author
+        self.tasks = tasks
+        self.output = path / "output" if identifier == "reymont" else path / "output" / "autorzy" / identifier
+        self.legacy = Source("pdf", PDF_NAME, path / "resources" / PDF_NAME, self.output,
+                             path / "resources" / "zweryfikowane.json")
+        self.sources_dir = self.output / "zrodla"
         self.research_store = self.output / "kwerenda.json"
         self.workbook = path / "outputs" / "reymont" / "lektury-reymonta.xlsx"
         self.guard = threading.RLock()
-        self.jobs = {name: {"status": "idle", "stage": "", "log": [], "revision": ""}
-                     for name in ("pdf", "research")}
+        self.jobs = {"research": {"status": "idle", "stage": "", "log": [], "revision": ""}}
 
-    def pdf_report(self):
+    def sources(self):
+        sources = {}
+        if self.id == "reymont":
+            if self.legacy.file.is_file() or self.legacy.report.is_file():
+                sources[self.legacy.id] = self.legacy
+            resources = self.path / "resources"
+            for path in sorted(resources.glob("*")):
+                if path == self.legacy.file or path.suffix.lower() != ".pdf" or not path.is_file():
+                    continue
+                identifier = "plik-" + hashlib.sha256(unicodedata.normalize("NFC", path.name).encode()).hexdigest()
+                output = self.sources_dir / identifier
+                sources[identifier] = Source(identifier, path.name, path, output, output / "cytaty.json")
+        for metadata in sorted(self.sources_dir.glob("*/zrodlo.json")):
+            data = read_json(metadata)
+            output = metadata.parent
+            identifier = output.name
+            sources[identifier] = Source(identifier, data["name"], output / "dokument.pdf", output,
+                                         output / "cytaty.json", data.get("url", ""))
+        return sources
+
+    def source(self, identifier):
+        if identifier == "pdf" and self.id == "reymont":
+            return self.legacy
+        try:
+            return self.sources()[identifier]
+        except KeyError:
+            raise ValueError("Nie znaleziono tego źródła PDF.") from None
+
+    def list_sources(self):
         with self.guard:
-            data = read_json(self.report) if self.report.exists() else {
-                "source": self.source.name, "evidence": [], "candidates": [], "coverage": [],
+            result = []
+            for source in self.sources().values():
+                has_file = source.file.is_file()
+                has_report = source.report.is_file()
+                if has_file and not has_report and source.id not in self.jobs:
+                    self.start_pdf(source, "resume")
+                status = self.jobs.get(source.id, {}).get("status", "success" if has_report else "idle")
+                result.append({"id": source.id, "name": source.name, "status": status, "available": has_file})
+            return result
+
+    def import_pdf(self, stream, length, name, url=""):
+        self.output.mkdir(parents=True, exist_ok=True)
+        with tempfile.TemporaryDirectory(prefix="import-", dir=self.output) as temp:
+            staged = Path(temp) / "dokument.pdf"
+            digest = hashlib.sha256()
+            size = 0
+            with staged.open("wb") as file:
+                while length is None or size < length:
+                    chunk = stream.read(min(1024**2, length - size) if length is not None else 1024**2)
+                    if not chunk:
+                        break
+                    size += len(chunk)
+                    if size > MAX_PDF_SIZE:
+                        raise ValueError("Ten PDF przekracza limit 2 GB.")
+                    digest.update(chunk)
+                    file.write(chunk)
+            if length is not None and size != length:
+                raise ValueError("Transfer PDF przerwano. Spróbuj ponownie.")
+            with staged.open("rb") as file:
+                if b"%PDF-" not in file.read(1024):
+                    raise ValueError("Adres lub plik nie prowadzi bezpośrednio do PDF. Pobierz PDF i użyj „Dodaj PDF”.")
+            try:
+                with PDF_ACCESS, pymupdf.open(staged) as document:
+                    if not document.is_pdf or document.needs_pass or not document.page_count:
+                        raise ValueError("Wybierz PDF ze stronami, który można otworzyć bez hasła.")
+            except pymupdf.FileDataError as exc:
+                raise ValueError("PDF jest uszkodzony lub niekompletny.") from exc
+            identifier = digest.hexdigest()
+            name = unicodedata.normalize("NFC", name.replace("\\", "/").split("/")[-1]).strip()[:240]
+            if not name or not name.lower().endswith(".pdf"):
+                name = "Dokument z internetu.pdf" if url else "Dokument.pdf"
+            with self.guard:
+                if self.id == "reymont" and name == PDF_NAME:
+                    if not self.legacy.file.is_file():
+                        self.legacy.file.parent.mkdir(parents=True, exist_ok=True)
+                        staged.replace(self.legacy.file)
+                        if not self.legacy.report.is_file():
+                            self.start_pdf(self.legacy, "resume")
+                        return self.legacy.id
+                    with self.legacy.file.open("rb") as file:
+                        if hashlib.file_digest(file, "sha256").hexdigest() == identifier:
+                            return self.legacy.id
+                output = self.sources_dir / identifier
+                metadata = output / "zrodlo.json"
+                document = output / "dokument.pdf"
+                if not document.is_file():
+                    output.mkdir(parents=True, exist_ok=True)
+                    staged.replace(document)
+                if not metadata.is_file():
+                    write_json(metadata, {"name": name, "url": url})
+                elif url:
+                    saved = read_json(metadata)
+                    if not saved.get("url"):
+                        write_json(metadata, {**saved, "url": url})
+                source = self.source(identifier)
+                if not source.report.is_file() and self.jobs.get(identifier, {}).get("status") not in {"queued", "running"}:
+                    self.start_pdf(source, "resume")
+                return identifier
+
+    def pdf_report(self, source):
+        with self.guard:
+            data = read_json(source.report) if source.report.exists() else {
+                "evidence": [], "candidates": [], "coverage": [],
             }
-            data["source_available"] = self.source.is_file()
-            data["workbook_available"] = self.workbook.is_file()
-            data["updated"] = datetime.fromtimestamp(self.report.stat().st_mtime).isoformat() if self.report.exists() else ""
+            data["source"] = source.name
+            data["source_url"] = source.url
+            data["source_available"] = source.file.is_file()
+            data["workbook_available"] = self.id == "reymont" and source.id == "pdf" and self.workbook.is_file()
+            data["updated"] = datetime.fromtimestamp(source.report.stat().st_mtime).isoformat() if source.report.exists() else ""
             data["review_statuses"] = LOCAL_STATUSES
-            data["reymont_rows"] = [index for index, row in enumerate(data["evidence"]) if reymont_author(row[1])]
+            data["reymont_rows"] = [index for index, row in enumerate(data["evidence"]) if subject_author(row[1], self.author)]
             for key, page_column, link_column in (("evidence", 6, 7), ("candidates", 0, 5), ("coverage", 0, 7)):
                 for row in data[key]:
-                    row[link_column] = f"{self.source.as_uri()}#page={row[page_column]}"
+                    row[link_column] = f"{source.file.as_uri()}#page={row[page_column]}"
             return data
 
     def research_records(self):
         with self.guard:
-            records = read_json(self.research_store) if self.research_store.exists() else read_json(
-                ROOT / "resources" / "research-start.json"
-            )
+            records = []
+            if self.research_store.exists():
+                records = read_json(self.research_store)
+            elif self.id == "reymont":
+                records = read_json(ROOT / "resources" / "research-start.json")
             return {"records": records, "configured": bool(os.environ.get("OPENAI_API_KEY")),
-                    "reymont_rows": [index for index, row in enumerate(records) if reymont_author(row["author"])]}
+                    "reymont_rows": [index for index, row in enumerate(records) if subject_author(row["author"], self.author)]}
+
+    def start_pdf(self, source, mode):
+        with self.guard:
+            if not source.file.is_file():
+                raise ValueError("Brakuje wybranego PDF.")
+            if self.jobs.get(source.id, {}).get("status") in {"queued", "running"}:
+                raise ValueError("Analiza tego źródła już trwa lub jest w kolejce.")
+            self.jobs[source.id] = {"status": "queued", "stage": "W kolejce do analizy", "log": [],
+                                    "revision": uuid4().hex}
+            self.tasks.put((self, source, mode))
 
     def start_job(self, name, target, *args):
         with self.guard:
@@ -161,31 +369,34 @@ class Workspace:
             if process.wait():
                 raise ValueError(last_line or "Polecenie analizy zakończyło się błędem.")
 
-    def run_pdf(self, mode):
-        self.output.mkdir(parents=True, exist_ok=True)
-        if not self.source.is_file():
-            raise ValueError(f"W folderze resources brakuje pliku {PDF_NAME}.")
-        with tempfile.TemporaryDirectory(prefix="analiza-", dir=self.output) as temp:
+    def run_pdf(self, source, mode):
+        source.output.mkdir(parents=True, exist_ok=True)
+        if not source.file.is_file():
+            raise ValueError(f"Brakuje pliku {source.name}.")
+        if not source.manifest.is_file():
+            write_json(source.manifest, {"source": source.file.name, "evidence": []})
+        with tempfile.TemporaryDirectory(prefix="analiza-", dir=source.output) as temp:
             staging = Path(temp)
-            index = staging / self.index.name if mode == "full" else self.index
-            staged_report = staging / self.report.name
+            index = staging / source.index.name if mode == "full" else source.index
+            staged_report = staging / source.report.name
+            analysis_subject = [] if source.id == "pdf" else ["--author", self.author]
             steps = [
-                ("1/3 · OCR głównego źródła", ["index", self.source, "--index", index]),
+                ("1/3 · OCR stron PDF", ["index", source.file, "--index", index]),
                 ("2/3 · OCR kontrolny", ["retry", "--index", index]),
                 ("3/3 · Szukanie wzmianek i zapis tabeli",
-                 ["export", "--index", index, "--reviewed", self.manifest, "--output", staged_report]),
+                 ["export", "--index", index, "--reviewed", source.manifest, "--output", staged_report, *analysis_subject]),
             ]
             for label, args in steps:
                 with self.guard:
-                    self.jobs["pdf"]["stage"] = label
-                self.execute(args, name="pdf")
+                    self.jobs[source.id]["stage"] = label
+                self.execute(args, name=source.id)
             with self.guard:
                 if mode == "full":
-                    index.replace(self.index)
-                staged_report.replace(self.report)
+                    index.replace(source.index)
+                staged_report.replace(source.report)
         return "Analiza zakończona. Tabela została odświeżona."
 
-    def save_pdf_evidence(self, data):
+    def save_pdf_evidence(self, source, data):
         record = {}
         for field in ("title", "author", "status", "quote", "location", "note"):
             value = data.get(field, "")
@@ -205,19 +416,21 @@ class Workspace:
                 raise ValueError("Numery stron powinny być dodatnimi liczbami całkowitymi.")
             record[field] = value
         with self.guard:
-            if self.jobs["pdf"]["status"] == "running":
+            if self.jobs.get(source.id, {}).get("status") in {"queued", "running"}:
                 raise ValueError("Zaczekaj na zakończenie analizy PDF.")
-            if not self.index.is_file():
+            if not source.index.is_file() or not source.report.is_file():
                 raise ValueError("Najpierw uruchom analizę PDF.")
-            manifest = read_json(self.manifest)
+            manifest = read_json(source.manifest)
             manifest["evidence"].append(record)
-            with tempfile.TemporaryDirectory(dir=self.output) as temp:
-                staged_manifest = Path(temp) / self.manifest.name
-                staged_report = Path(temp) / self.report.name
+            with tempfile.TemporaryDirectory(dir=source.output) as temp:
+                staged_manifest = Path(temp) / source.manifest.name
+                staged_report = Path(temp) / source.report.name
                 write_json(staged_manifest, manifest)
-                self.execute(["export", "--index", self.index, "--reviewed", staged_manifest, "--output", staged_report])
-                staged_manifest.replace(self.manifest)
-                staged_report.replace(self.report)
+                analysis_subject = [] if source.id == "pdf" else ["--author", self.author]
+                self.execute(["export", "--index", source.index, "--reviewed", staged_manifest,
+                              "--output", staged_report, *analysis_subject])
+                staged_manifest.replace(source.manifest)
+                staged_report.replace(source.report)
 
     def add_web_records(self, records):
         with self.guard:
@@ -250,7 +463,7 @@ class Workspace:
     def run_research(self, query, key):
         with self.guard:
             self.jobs["research"]["stage"] = "Przeszukiwanie i sprawdzanie źródeł"
-        records = research.run_web_search(query, key)
+        records = research.run_web_search(query, key, self.author)
         count = self.add_web_records(records)
         return f"Kwerenda zakończona. Dodano {count} nowych tropów z odsyłaczami."
 
@@ -278,7 +491,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_data(200, csv_data(headers, rows), "text/csv; charset=utf-8",
                        {"Content-Disposition": f'attachment; filename="{filename}"'})
 
-    def send_pdf(self, file):
+    def send_pdf(self, file, name):
         size = file.stat().st_size
         first, last = 0, size - 1
         requested = self.headers.get("Range")
@@ -296,6 +509,8 @@ class Handler(BaseHTTPRequestHandler):
                 return
         self.send_response(206 if requested else 200)
         self.send_header("Content-Type", "application/pdf")
+        self.send_header("Content-Disposition", f"inline; filename*=UTF-8''{quote(name, safe='')}")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.send_header("Content-Length", str(last - first + 1))
         self.send_header("Accept-Ranges", "bytes")
         if requested:
@@ -317,9 +532,12 @@ class Handler(BaseHTTPRequestHandler):
             return
         request = urlsplit(self.path)
         path = request.path
-        hide_reymont = parse_qs(request.query).get("hide_reymont") == ["1"]
-        workspace = self.server.workspace
+        params = parse_qs(request.query)
+        hide_reymont = params.get("hide_reymont") == ["1"]
+        library = self.server.library
         try:
+            workspace = library.workspace(params.get("author", ["reymont"])[0])
+            source_id = params.get("source", ["pdf"])[0]
             if path in STATIC:
                 file, content_type = STATIC[path]
                 self.send_data(200, (ROOT / "ui" / file).read_bytes(), content_type, {
@@ -327,39 +545,52 @@ class Handler(BaseHTTPRequestHandler):
                 })
             elif path == "/api/health":
                 self.send_json({"app": APP_ID})
+            elif path == "/api/authors":
+                self.send_json(library.list_authors())
+            elif path == "/api/sources":
+                self.send_json(workspace.list_sources())
             elif path == "/api/pdf":
-                self.send_json(workspace.pdf_report())
+                self.send_json(workspace.pdf_report(workspace.source(source_id)))
             elif path == "/api/research":
                 self.send_json(workspace.research_records())
             elif path == "/api/jobs":
                 with workspace.guard:
                     self.send_json(workspace.jobs)
-            elif path == "/source.pdf" and workspace.source.is_file():
-                self.send_pdf(workspace.source)
-            elif re.fullmatch(r"/scan/[0-9]{1,6}\.png", path) and workspace.source.is_file():
+            elif path == "/source.pdf":
+                source = workspace.source(source_id)
+                if not source.file.is_file():
+                    self.send_json({"error": "Brak pliku PDF."}, 404)
+                    return
+                self.send_pdf(source.file, source.name)
+            elif re.fullmatch(r"/scan/[0-9]{1,6}\.png", path):
+                source = workspace.source(source_id)
                 number = int(Path(path).stem)
-                with pymupdf.open(workspace.source) as doc:
+                with PDF_ACCESS, pymupdf.open(source.file) as doc:
                     if not 1 <= number <= doc.page_count:
                         self.send_json({"error": "Brak takiej strony PDF."}, 404)
                         return
                     png = doc[number - 1].get_pixmap(dpi=120, alpha=False).tobytes("png")
                 self.send_data(200, png, "image/png")
             elif path == "/download/pdf.csv":
-                report = workspace.pdf_report()
+                source = workspace.source(source_id)
+                report = workspace.pdf_report(source)
                 excluded = set(report["reymont_rows"]) if hide_reymont else set()
                 self.send_csv("lektury-reymonta-pdf.csv",
                               ["Tytuł", "Autor", "Status", "Cytat", "List / okoliczność",
-                               "Strona drukowana", "Strona PDF", "Odsyłacz", "Uwagi"],
-                              (row for index, row in enumerate(report["evidence"]) if index not in excluded))
+                               "Strona drukowana", "Strona PDF", "Odsyłacz", "Uwagi", "Źródło PDF", "Adres pobrania", "Badany autor"],
+                              ([*row, source.name, source.url, workspace.author]
+                               for index, row in enumerate(report["evidence"]) if index not in excluded))
             elif path == "/download/tropy.csv":
+                source = workspace.source(source_id)
                 self.send_csv("tropy-reymonta.csv",
-                              ["Strona PDF", "Typ", "Odczyt", "Dopasowanie", "Kontekst", "Odsyłacz", "Ocena"],
-                              workspace.pdf_report()["candidates"])
+                              ["Strona PDF", "Typ", "Odczyt", "Dopasowanie", "Kontekst", "Odsyłacz", "Ocena", "Źródło PDF", "Adres pobrania", "Badany autor"],
+                              ([*row, source.name, source.url, workspace.author]
+                               for row in workspace.pdf_report(source)["candidates"]))
             elif path == "/download/pokrycie.csv":
                 self.send_csv("pokrycie-reymonta.csv",
                               ["Strona PDF", "Status", "Znaki OCR", "Znaki PDF", "Ocena OCR",
                                "Znaki kontroli", "Ocena kontroli", "Odsyłacz"],
-                              workspace.pdf_report()["coverage"])
+                              workspace.pdf_report(workspace.source(source_id))["coverage"])
             elif path == "/download/research.csv":
                 result = workspace.research_records()
                 excluded = set(result["reymont_rows"]) if hide_reymont else set()
@@ -369,7 +600,7 @@ class Handler(BaseHTTPRequestHandler):
                     [record[field] for field in research.FIELDS] + [labels[record["status"]]]
                     for index, record in enumerate(result["records"]) if index not in excluded
                 ])
-            elif path == "/download/pilot.xlsx" and workspace.workbook.is_file():
+            elif path == "/download/pilot.xlsx" and workspace.id == "reymont" and workspace.workbook.is_file():
                 self.send_data(200, workspace.workbook.read_bytes(),
                                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                                {"Content-Disposition": 'attachment; filename="lektury-reymonta-pilot.xlsx"'})
@@ -386,29 +617,56 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json({"error": "Nie znaleziono zasobu."}, 404)
         except (BrokenPipeError, ConnectionResetError):
             pass
-        except (OSError, ValueError):
+        except ValueError as exc:
+            self.send_json({"error": str(exc)}, 400)
+        except (OSError, pymupdf.FileDataError):
             self.send_json({"error": "Nie udało się odczytać danych panelu."}, 500)
 
     def do_POST(self):
         if not self.allowed_host() or self.headers.get("Origin") != f"http://{self.headers.get('Host')}":
             self.send_json({"error": "Żądanie spoza lokalnego panelu."}, 403)
             return
-        workspace = self.server.workspace
+        request = urlsplit(self.path)
+        path = request.path
+        params = parse_qs(request.query)
+        library = self.server.library
         try:
+            workspace = library.workspace(params.get("author", ["reymont"])[0])
+            source_id = params.get("source", ["pdf"])[0]
             length = int(self.headers.get("Content-Length", 0))
+            if path == "/api/sources/upload":
+                if not 0 < length <= MAX_PDF_SIZE or self.headers.get_content_type() != "application/pdf":
+                    raise ValueError("Wybierz plik PDF o wielkości do 2 GB.")
+                self.connection.settimeout(45)
+                identifier = workspace.import_pdf(self.rfile, length, unquote(self.headers.get("X-PDF-Name", "")))
+                self.send_json({"id": identifier}, 201)
+                return
             if not 0 < length <= 65536 or self.headers.get_content_type() != "application/json":
                 raise ValueError("Nieprawidłowy formularz.")
             data = json.loads(self.rfile.read(length))
             if not isinstance(data, dict):
                 raise ValueError("Nieprawidłowy formularz.")
-            path = urlsplit(self.path).path
+            if path == "/api/authors":
+                self.send_json(library.add_author(data.get("name")), 201)
+                return
+            if path == "/api/sources/download":
+                url = data.get("url")
+                if not isinstance(url, str) or not 1 <= len(url) <= 4000:
+                    raise ValueError("Wklej bezpośredni adres PDF.")
+                try:
+                    with download_pdf(url.strip(), MAX_PDF_SIZE) as incoming:
+                        identifier = workspace.import_pdf(*incoming)
+                except (OSError, http.client.HTTPException, UnicodeError) as exc:
+                    raise ValueError("Nie udało się pobrać PDF. Otwórz adres w przeglądarce i dodaj pobrany plik.") from exc
+                self.send_json({"id": identifier}, 201)
+                return
             if path == "/api/pdf/run":
                 mode = data.get("mode", "resume")
                 if mode not in {"resume", "full"}:
                     raise ValueError("Nieznany tryb uruchomienia.")
-                workspace.start_job("pdf", workspace.run_pdf, mode)
+                workspace.start_pdf(workspace.source(source_id), mode)
             elif path == "/api/pdf/evidence":
-                workspace.save_pdf_evidence(data)
+                workspace.save_pdf_evidence(workspace.source(source_id), data)
             elif path == "/api/research/evidence":
                 record = research.clean_record(data)
                 status = data.get("status", "candidate")
@@ -419,13 +677,11 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/api/research/status":
                 workspace.update_web_status(data.get("id"), data.get("status"))
             elif path == "/api/research/run":
-                query = data.get("query", "")
-                if not isinstance(query, str) or not query.strip() or len(query) > 500:
-                    raise ValueError("Wpisz zapytanie do 500 znaków.")
                 key = os.environ.get("OPENAI_API_KEY")
                 if not key:
                     raise ValueError("Automatyczna kwerenda wymaga OPENAI_API_KEY.")
-                workspace.start_job("research", workspace.run_research, query.strip(), key)
+                query = f"Jakie teksty czytał {workspace.author}? Listy, wspomnienia, wywiady i inne świadectwa lektur."
+                workspace.start_job("research", workspace.run_research, query, key)
             else:
                 self.send_json({"error": "Nie znaleziono zasobu."}, 404)
                 return
@@ -473,7 +729,7 @@ def main():
                 return
         raise SystemExit(f"Nie można uruchomić panelu na porcie {args.port}. Wybierz inny port przez --port.")
     with server:
-        server.workspace = Workspace(args.workspace.resolve())
+        server.library = Library(args.workspace.resolve())
         url = f"http://127.0.0.1:{server.server_port}/"
         print(f"Panel Lektury Reymonta: {url}", flush=True)
         if args.open:

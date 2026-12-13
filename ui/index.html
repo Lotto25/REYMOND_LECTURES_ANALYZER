@@ -18,15 +18,23 @@
         </span>
         <span>Lektury<br><strong>Reymonta</strong></span>
       </a>
+      <div class="author-nav">
+        <label for="author-select">Badany autor</label>
+        <select id="author-select" aria-label="Badany autor" disabled></select>
+        <button type="button" class="side-control" data-action="add-author">+ Dodaj autora</button>
+      </div>
       <nav class="navigation" aria-label="Etapy badania">
-        <span class="nav-caption">Etapy badania</span>
         <a class="nav-link" href="#pdf" data-route="pdf">
-          <span class="nav-number">1</span><span>Główne źródło</span>
+          <span class="nav-number">1</span><span>Źródła PDF</span>
         </a>
         <a class="nav-link" href="#research" data-route="research">
           <span class="nav-number">2</span><span>Research internetowy</span>
         </a>
       </nav>
+      <section class="source-nav" aria-label="Źródła badanego autora">
+        <div class="source-nav-heading"><span>Źródła PDF</span><button type="button" class="side-control" data-action="add-source">+ Dodaj PDF</button></div>
+        <div id="source-list" class="source-list"></div>
+      </section>
       <div class="sidebar-bottom">
         <a class="side-link" href="/instrukcja.html" target="_blank" rel="noopener">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M5 4h11a2 2 0 0 1 2 2v14H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2zm1 4h9m-9 4h9m-9 4h6"/></svg>
@@ -41,7 +49,7 @@
     </aside>
     <main id="workspace" class="workspace" tabindex="-1">
       <header class="topbar">
-        <div class="crumb"><span>Archiwum lektur</span><span aria-hidden="true">/</span><strong id="crumb">Główne źródło</strong></div>
+        <div class="crumb"><span id="crumb-author">Archiwum lektur</span><span aria-hidden="true">/</span><strong id="crumb">Źródła PDF</strong></div>
         <div id="top-actions" class="top-actions"></div>
       </header>
       <div id="view" aria-busy="true"><p class="loading">Wczytywanie danych…</p></div>

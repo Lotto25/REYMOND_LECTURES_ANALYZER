@@ -1,30 +1,35 @@
 # Lektury Reymonta
 
-Aplikacja lokalnie indeksuje PDF, wyszukuje sygnały lektury i warianty tytułów oraz przygotowuje raport, w którym można wrócić do strony źródłowej. Plik PDF może zawierać rozkładówki i ucięte fragmenty stron, dlatego numer strony drukowanej wpisujemy po sprawdzeniu skanu.
+Aplikacja porządkuje świadectwa lektur według badanego autora. Każdy autor ma własne dokumenty PDF, wyniki i źródła internetowe. Analiza wykonuje OCR i automatycznie wskazuje fragmenty do sprawdzenia na stronie źródłowej. Plik PDF może zawierać rozkładówki i ucięte fragmenty stron, dlatego numer strony drukowanej wpisujemy po sprawdzeniu skanu.
 
 ## Instalacja na Windows x64
 
 1. Pobierz [paczkę instalacyjną z GitHuba](https://github.com/Lotto25/REYMOND_LECTURES_ANALYZER/releases/latest/download/Lektury-Reymonta-Windows-x64.zip) i **rozpakuj cały ZIP** do katalogu, w którym masz prawo zapisu.
-2. Skopiuj swój plik `1883-1925 listy Reymonta z edycji zbiorowych 2.pdf` do folderu `resources`, obok plików JSON.
-3. Kliknij dwukrotnie **Uruchom-panel.cmd**. Za pierwszym razem instalator pobierze Pythona, biblioteki i polski model OCR do katalogu aplikacji. Wymaga wtedy internetu. Po instalacji przeglądarka otworzy panel i instrukcję HTML.
-4. W widoku **Główne źródło** wybierz **Uruchom analizę**, następnie **Wznów i odśwież**. Przy pierwszym uruchomieniu wersji z GitHuba powstanie indeks OCR. Dane pojawią się w tabelach po zakończeniu.
+2. Kliknij dwukrotnie **Uruchom-panel.cmd**. Za pierwszym razem instalator pobierze Pythona, biblioteki i polski model OCR do katalogu aplikacji. Wymaga wtedy internetu. Po instalacji przeglądarka otworzy panel i instrukcję HTML.
 
-Lokalną paczkę **z danymi** można skopiować na drugi komputer i rozpakować. Jej PDF, wyniki i indeks są już w odpowiednich folderach. Wystarczy uruchomić `Uruchom-panel.cmd`. Przy kolejnym przebiegu aplikacja sprawdza tożsamość przeniesionego PDF przed użyciem zapisanego indeksu.
+## Instalacja na macOS 15 lub nowszym
+
+1. Pobierz [paczkę macOS z GitHuba](https://github.com/Lotto25/REYMOND_LECTURES_ANALYZER/releases/latest/download/Lektury-Reymonta-macOS.zip) i rozpakuj cały ZIP. Paczka obsługuje Apple Silicon i Intel x64.
+2. Otwórz folder **Lektury-Reymonta** i kliknij dwukrotnie **Uruchom-panel.command**. Pierwszy start wymaga internetu. Instalator zapisze Pythona i OCR w katalogu aplikacji. Panel i instrukcja otworzą się w przeglądarce.
+3. Gdy system prosi o ręczne uruchomienie skryptu, otwórz **Terminal**, wpisz `/bin/bash` i spację, przeciągnij **Uruchom-panel.command** z Findera do Terminala i naciśnij Enter.
+
+Lokalna paczka **z danymi** zawiera PDF, wyniki i indeks. Wybierz paczkę dla systemu drugiego komputera. Po rozpakowaniu i uruchomieniu gotowe wyniki zobaczysz w profilu Reymonta. Paczka z GitHuba pozwala dodać własne dokumenty już po otwarciu panelu.
 
 ## Panel w przeglądarce
 
 [Interaktywna instrukcja obsługi (HTML)](docs/instrukcja-obslugi-reymont.html) · [Wersja PDF](output/pdf/instrukcja-obslugi-reymont.pdf)
 
-Uruchom `Uruchom-panel.cmd` albo wykonaj poniższe polecenie w katalogu projektu. Przeglądarka otworzy dwie karty z panelem i instrukcją. Panel działa pod adresem [127.0.0.1:8765](http://127.0.0.1:8765/).
+Na Windows uruchom `Uruchom-panel.cmd`, a na macOS `Uruchom-panel.command`. Przeglądarka otworzy dwie karty z panelem i instrukcją. Panel działa pod adresem [127.0.0.1:8765](http://127.0.0.1:8765/).
 
 ```powershell
 & .\Uruchom-panel.cmd
 ```
 
-- **Główne źródło** pokazuje cytaty, tropy i pokrycie PDF. Przycisk **Uruchom analizę** pozwala wznowić pracę lub przeliczyć cały dokument. W szczegółach wiersza można obejrzeć skan i dopisać sprawdzony cytat.
-- **Research internetowy** umożliwia wyszukiwanie w przeglądarce, zapisywanie cytatów z dokładnymi adresami oraz zmianę statusu po sprawdzeniu dowodu. Pierwsze otwarcie pokazuje trzy zapisane źródła. Zmiany zapisują się w `output/kwerenda.json`.
+- W bocznym panelu wybierz **Badanego autora** albo kliknij **Dodaj autora**. Każdy profil ma osobną listę PDF-ów i własne wyniki.
+- Kliknij **Dodaj PDF** i wybierz dokumenty z komputera. Są automatycznie analizowane po kolei, także gdy zawierają same skany. Kliknij nazwę źródła z boku, aby zobaczyć jego cytaty, tropy i pokrycie stron. **Ponów analizę** pozwala wznowić pracę lub przeliczyć dany dokument.
+- **Research internetowy** przygotowuje wyszukiwanie dla wybranego autora. Po znalezieniu bezpośredniego adresu wybierz **Pobierz PDF z adresu**. Aplikacja zapisze dokument i jego adres, doda go do listy źródeł i automatycznie wykona analizę. Przy adresie do katalogu lub serwisie wymagającym zalogowania pobierz plik w przeglądarce i użyj **Dodaj PDF**.
 - W obu widokach pole pod nagłówkiem filtruje kolumnę na bieżąco. Kliknięcie nagłówka zmienia kolejność.
-- **Ukryj utwory Reymonta** działa w sprawdzonych cytatach i w researchu na podstawie kolumny **Autor**. Uwzględnia je również **Pobierz CSV**. Pozostałe filtry tekstowe działają w tabeli na ekranie. **Excel z pilotażu** otwiera wcześniej przygotowany arkusz.
+- **Ukryj utwory badanego autora** działa w sprawdzonych cytatach i w researchu na podstawie kolumny **Autor**. Uwzględnia je również **Pobierz CSV**. Pozostałe filtry tekstowe działają w tabeli na ekranie. **Excel z pilotażu** otwiera wcześniej przygotowany arkusz Reymonta, gdy plik znajduje się w projekcie.
 
 Opcjonalna automatyczna kwerenda pojawi się po uruchomieniu panelu z ustawioną zmienną środowiskową `OPENAI_API_KEY`. Przycisk wysyła zapytanie do OpenAI Responses API i zapisuje wyniki z odsyłaczami jako tropy do sprawdzenia. Żądanie API może generować opłaty. Model można ustawić przez `REYMONT_RESEARCH_MODEL`. [Dokumentacja wyszukiwania OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search).
 
@@ -33,6 +38,7 @@ Opcjonalna automatyczna kwerenda pojawi się po uruchomieniu panelu z ustawioną
 - `outputs/reymont/lektury-reymonta.xlsx` zawiera cytaty sprawdzone na skanach, automatyczne tropy i wykaz stron objętych OCR.
 - `output/strony.sqlite` zawiera odczyt tekstu, w tym warstwę PDF i drugi OCR wykonany na wybranych stronach.
 - `resources/zweryfikowane.json` zawiera ręcznie sprawdzone cytaty, ich lokalizację, zakres lektury oraz warianty tytułów używane w wyszukiwaniu. Cytaty zachowują brzmienie druku z pominięciem numerów przypisów i dzielenia wyrazów na końcu wiersza.
+- Nowe profile, ich pliki PDF, indeksy i wyniki są w `output/autorzy`; dodatkowe pliki w profilu Reymonta są w `output/zrodla`. Zachowaj te foldery przy przenoszeniu pracy.
 
 ## Użycie w PowerShell
 

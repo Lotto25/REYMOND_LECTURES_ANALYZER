@@ -37,13 +37,16 @@ const dialog = document.querySelector("#dialog");
 const dialogContent = document.querySelector("#dialog-content");
 const state = {
   route: currentRoute(),
+  authors: [],
+  author: "reymont",
+  sources: [],
+  source: "",
   tab: "evidence",
   pdf: emptyPDF,
   research: { records: [], configured: false },
   jobs: {},
   filters: {},
   hideReymont: false,
-  webQuery: "Władysław Reymont czytał lektury listy wspomnienia",
   ready: false,
 };
 const pageSize = 10;
@@ -61,17 +64,31 @@ function authorFilterAvailable() {
 }
 
 function currentFilter() {
-  const key = activeTable();
-  state.filters[key] ??= { query: "", columns: {}, sort: "", direction: 1, page: 1 };
+  const key = `${state.author}:${state.route === "pdf" ? state.source : ""}:${activeTable()}`;
+  state.filters[key] ??= { columns: {}, sort: "", direction: 1, page: 1 };
   return state.filters[key];
 }
 
-async function request(path, data) {
-  const response = await fetch(path, data === undefined ? {} : {
+function authorName() {
+  return state.authors.find((author) => author.id === state.author)?.name || "";
+}
+
+function webQuery() {
+  return `"${authorName()}" czytał lektury listy wspomnienia`;
+}
+
+function scoped(path, source = false, extra = {}) {
+  const params = new URLSearchParams({ author: state.author, ...extra });
+  if (source) params.set("source", state.source);
+  return `${path}?${params}`;
+}
+
+async function request(path, data, options) {
+  const response = await fetch(path, options || (data === undefined ? {} : {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify(data),
-  });
+  }));
   const payload = await response.json();
   if (!response.ok) throw new Error(payload.error || "Wystąpił błąd połączenia z panelem.");
   return payload;
@@ -110,15 +127,21 @@ function metric(label, count, glyph, hint = "") {
 }
 
 function pdfView() {
+  if (!state.source) return `<section class="hero"><div class="hero-copy"><h1>Źródła PDF</h1>
+    <p>Dodaj listy, wspomnienia lub inne dokumenty dotyczące tego autora. Aplikacja sama wykona OCR i wyszuka ślady lektury.</p></div>
+    <div class="buttons">${action("Dodaj PDF", 'data-action="add-source"', "plus", "primary")}</div></section>`;
   const { pdf } = state;
   const processed = pdf.coverage.filter((row) => row[2] > 0).length;
   const control = pdf.coverage.filter((row) => row[5] != null).length;
-  const available = pdf.source_available ? link("Otwórz PDF", "/source.pdf", "out", true) : "";
+  const available = pdf.source_available ? link("Otwórz PDF", scoped("/source.pdf", true), "out", true) : "";
+  const origin = safeWeb(pdf.source_url);
+  const job = state.jobs[state.source];
+  const analyzing = ["queued", "running"].includes(job?.status);
   return `<section class="hero">
-    <div class="hero-copy"><div class="eyebrow">Analiza korespondencji</div><h1>Główne źródło</h1>
-    <p class="source-name">${html(pdf.source || "Listy Reymonta z edycji zbiorowych")}</p>
-    ${pdf.source_available ? "" : '<p class="source-name">Włóż PDF o powyższej nazwie do folderu <strong>resources</strong> i odśwież panel.</p>'}</div>
-    <div class="buttons">${available}${action("Uruchom analizę", `data-action="launch-pdf" ${pdf.source_available ? "" : "disabled"}`, "play", "primary")}</div>
+    <div class="hero-copy"><h1 class="source-name">${html(pdf.source || state.sources.find((source) => source.id === state.source)?.name)}</h1>
+    ${origin ? link("Oryginalny adres PDF", origin, "out", true, "inline-link") : ""}
+    ${pdf.source_available ? "" : '<p>Brakuje pliku PDF. Użyj <strong>Dodaj PDF</strong>, aby dołączyć źródło.</p>'}</div>
+    <div class="buttons">${available}${action("Ponów analizę", `data-action="launch-pdf" ${pdf.source_available && !analyzing ? "" : "disabled"}`, "play")}</div>
   </section>
   <div id="job-panel"></div>
   <div class="metrics" aria-label="Podsumowanie analizy PDF">
@@ -128,7 +151,7 @@ function pdfView() {
     ${metric("Strony z drugim OCR", number.format(control), "file")}
   </div>
   ${results()}
-  <p class="result-note">${icon("info")}Sprawdzone wpisy zachowują zakres wskazany w liście. Ocena OCR opisuje odczyt strony.</p>`;
+  <p class="result-note">${icon("info")}Automatyczny trop wymaga sprawdzenia cytatu i ustalenia, kto czytał. Ocena OCR opisuje odczyt strony.</p>`;
 }
 
 function webTargets(query) {
@@ -153,12 +176,12 @@ function researchView() {
   <div id="job-panel"></div>
   <section class="research-box" aria-labelledby="web-search-title">
     <h2 id="web-search-title">Kwerenda internetowa</h2>
-    <form class="query-row" id="web-query-form">
-      <label class="search-field">${icon("globe")}<input aria-label="Zapytanie internetowe" id="web-query" value="${html(state.webQuery)}" maxlength="500" required></label>
-      <button class="button" type="submit">${icon("out")}Szukaj w Google</button>
+    <div class="query-row">
+      ${link("Szukaj w Google", `https://www.google.com/search?q=${encodeURIComponent(webQuery())}`, "out", true)}
       ${action("Uruchom kwerendę API", `data-action="launch-web" ${configured ? "" : "disabled"}`, "play", "primary")}
-    </form>
-    <div class="research-links"><span>Przeszukaj</span><span id="web-targets" class="research-links">${webTargets(state.webQuery)}</span></div>
+      ${action("Pobierz PDF z adresu", 'data-action="import-url"', "download")}
+    </div>
+    <div class="research-links"><span>Przeszukaj</span><span class="research-links">${webTargets(webQuery())}</span></div>
     <p>${configured ? "Automatyczna kwerenda zapisuje znalezione cytaty jako tropy do sprawdzenia." : "Kwerenda automatyczna pojawi się po ustawieniu OPENAI_API_KEY. Wyszukiwanie w przeglądarce i dodawanie źródeł działa od razu."}</p>
   </section>
   <div class="metrics three" aria-label="Podsumowanie kwerendy">
@@ -179,18 +202,16 @@ function results() {
   return `<section class="results" aria-labelledby="results-title">
     <div class="results-head"><div class="results-heading">
     <h2 id="results-title">${pdf ? "Wyniki analizy" : "Zapisane źródła"}</h2>
-    ${pdf ? action("Dodaj cytat", 'data-action="add-pdf"', "plus", "small") : ""}
+    ${pdf && state.pdf.updated ? action("Dodaj cytat", 'data-action="add-pdf"', "plus", "small") : ""}
     </div>
     ${pdf ? `<div class="tabs" aria-label="Zestawy wyników">${tabs.map(([key, label, count]) =>
       `<button type="button" class="tab" data-tab="${key}" aria-pressed="${key === state.tab}">
         ${label}<span class="count">${number.format(count)}</span></button>`).join("")}</div>` : ""}
     </div>
     <div class="table-tools">
-      <label class="search-field">${icon("search")}<input type="search" id="result-query" aria-label="Szukaj we wszystkich kolumnach"
-        placeholder="Szukaj w wynikach…" value="${html(currentFilter().query)}"></label>
       ${action("Wyczyść filtry", 'data-action="clear-filters"', "filter", "small")}
       ${authorFilterAvailable() ? `<label class="author-filter" title="Na podstawie kolumny Autor">
-        <input type="checkbox" id="hide-reymont" ${state.hideReymont ? "checked" : ""}>Ukryj utwory Reymonta
+        <input type="checkbox" id="hide-reymont" ${state.hideReymont ? "checked" : ""}>${state.author === "reymont" ? "Ukryj utwory Reymonta" : "Ukryj utwory badanego autora"}
       </label>` : ""}
     </div>
     <p class="mobile-table-hint">Przewiń tabelę w bok, aby zobaczyć pozostałe kolumny.</p>
@@ -288,13 +309,11 @@ function searchableValues(row, key) {
 function paintRows() {
   const { columns, rows } = tableData();
   const filter = currentFilter();
-  const q = fold(filter.query).trim();
   const terms = Object.entries(filter.columns).map(([key, term]) => [key, fold(term).trim()]).filter(([,term]) => term);
   const excluded = state.hideReymont && authorFilterAvailable()
     ? new Set(state[state.route].reymont_rows) : new Set();
   const matching = rows.map((row, index) => ({ row, index })).filter(({ row, index }) =>
     !excluded.has(index)
-    && (!q || Object.values(row).some((value) => fold(value).includes(q)))
     && terms.every(([key, term]) => searchableValues(row, key).some((value) => fold(value).includes(term))));
   if (filter.sort) {
     const order = filter.sort;
@@ -325,14 +344,14 @@ function paintRows() {
 
 function renderJob() {
   const target = document.querySelector("#job-panel");
-  const job = state.jobs[state.route];
+  const job = state.jobs[state.route === "pdf" ? state.source : "research"];
   if (!target || !job) return;
-  target.innerHTML = job.status === "idle" ? "" : `<details class="job ${job.status}" ${job.status === "running" ? "open" : ""}>
+  target.innerHTML = job.status === "idle" ? "" : `<details class="job ${job.status}" ${["queued", "running"].includes(job.status) ? "open" : ""}>
     <summary role="status">${html(job.stage)}</summary>
     <pre>${html(job.log.join("\n") || "Oczekiwanie na wynik…")}</pre>
   </details>`;
   const button = view.querySelector(state.route === "pdf" ? '[data-action="launch-pdf"]' : '[data-action="launch-web"]');
-  if (button) button.disabled = job.status === "running"
+  if (button) button.disabled = ["queued", "running"].includes(job.status)
     || (state.route === "research" ? !state.research.configured : !state.pdf.source_available);
 }
 
@@ -342,10 +361,25 @@ function renderDownloads() {
     evidence: "/download/pdf.csv", candidates: "/download/tropy.csv",
     coverage: "/download/pokrycie.csv", research: "/download/research.csv",
   }[activeTable()];
-  const csvUrl = state.hideReymont && authorFilterAvailable() ? `${csvPath}?hide_reymont=1` : csvPath;
+  const csvUrl = scoped(csvPath, pdf, state.hideReymont && authorFilterAvailable() ? { hide_reymont: "1" } : {});
   document.querySelector("#top-actions").innerHTML =
-    (pdf && state.pdf.workbook_available ? link("Excel z pilotażu", "/download/pilot.xlsx", "file") : "")
-    + link("Pobierz CSV", csvUrl, "download");
+    (pdf && state.pdf.workbook_available ? link("Excel z pilotażu", scoped("/download/pilot.xlsx", true), "file") : "")
+    + (!pdf || state.source ? link("Pobierz CSV", csvUrl, "download") : "");
+}
+
+function renderSidebar() {
+  const selector = document.querySelector("#author-select");
+  const options = state.authors.map(({ id, name }) => `<option value="${html(id)}">${html(name)}</option>`).join("");
+  if (selector.innerHTML !== options) selector.innerHTML = options;
+  selector.value = state.author;
+  selector.disabled = false;
+  const labels = { queued: "W kolejce", running: "Trwa analiza", success: "Gotowe", error: "Błąd analizy", idle: "Brak PDF" };
+  const list = document.querySelector("#source-list");
+  const sourceButtons = state.sources.map(({ id, name, status, available }) =>
+    `<button type="button" class="source-item" data-source="${html(id)}" aria-current="${state.route === "pdf" && state.source === id}">
+      <span>${html(name)}</span><small>${html(available ? labels[status] : "Brak PDF")}</small></button>`).join("");
+  const content = sourceButtons || '<p class="source-empty">Brak dodanych PDF-ów.</p>';
+  if (list.innerHTML !== content) list.innerHTML = content;
 }
 
 function render() {
@@ -354,11 +388,13 @@ function render() {
     if (item.dataset.route === state.route) item.setAttribute("aria-current", "page");
     else item.removeAttribute("aria-current");
   });
-  document.querySelector("#crumb").textContent = pdf ? "Główne źródło" : "Research internetowy";
+  document.querySelector("#crumb-author").textContent = authorName();
+  document.querySelector("#crumb").textContent = pdf ? "Źródła PDF" : "Research internetowy";
+  renderSidebar();
   renderDownloads();
   view.innerHTML = pdf ? pdfView() : researchView();
   view.setAttribute("aria-busy", "false");
-  renderTable();
+  if (!pdf || state.source) renderTable();
   renderJob();
 }
 
@@ -373,7 +409,7 @@ function popup(title, body, subtitles = "") {
 
 function scanPreview(page) {
   if (!state.pdf.source_available) return "";
-  return `<details class="scan" data-scan="${page}">
+  return `<details class="scan" data-scan="${page}" data-scan-url="${html(scoped(`/scan/${page}.png`, true))}">
     <summary>Podgląd skanu strony ${page}</summary></details>`;
 }
 
@@ -390,7 +426,8 @@ function showDetails(index) {
       <p><strong>${html(row.source)}</strong><br>${html(row.location)}</p>
       ${row.note ? `<p>${html(row.note)}</p>` : ""}
       <div class="dialog-actions" data-web-record="${html(row.id)}">
-      ${url ? link("Otwórz źródło", url, "out", true) : ""}${actions}</div>`, row.author);
+      ${url ? link("Otwórz źródło", url, "out", true)
+        + action("Pobierz jako źródło PDF", `data-action="import-url" data-url="${html(url)}"`, "download") : ""}${actions}</div>`, row.author);
     return;
   }
   const title = row.title || row.term || `Strona PDF ${row.page}`;
@@ -400,8 +437,8 @@ function showDetails(index) {
     <p class="meta">PDF ${row.page}${row.printed ? ` · strona drukowana ${row.printed}` : ""}${row.layer
       ? ` · ${html(row.layer)}` : ""}${row.score != null ? ` · ocena OCR ${row.score}` : ""}</p>
     ${row.note ? `<p>${html(row.note)}</p>` : ""}
-    <div class="dialog-actions">${state.pdf.source_available ? link("Otwórz stronę PDF", `/source.pdf#page=${row.page}`, "out", true) : ""}
-    ${activeTable() !== "evidence" ? action("Dodaj sprawdzony cytat", `data-action="add-pdf" data-page="${row.page}"`, "plus", "primary") : ""}</div>
+    <div class="dialog-actions">${state.pdf.source_available ? link("Otwórz stronę PDF", `${scoped("/source.pdf", true)}#page=${row.page}`, "out", true) : ""}
+    ${activeTable() !== "evidence" ? action("Dodaj sprawdzony cytat", `data-action="add-pdf" data-page="${row.page}" data-title="${html(row.status.startsWith("Możliwy tytuł") ? row.term : "")}"`, "plus", "primary") : ""}</div>
     ${scanPreview(row.page)}`, row.author);
 }
 
@@ -413,20 +450,20 @@ function field(name, label, options = {}) {
   return `<label class="field ${wide ? "wide" : ""}">${label}${control}</label>`;
 }
 
-function pdfForm(page = "") {
-  popup("Dodaj sprawdzony cytat", `<p class="meta">Przepisz fragment z oryginalnego skanu i wpisz zakres, który wynika z listu.</p>
+function pdfForm(page = "", title = "") {
+  popup("Dodaj sprawdzony cytat", `<p class="meta">Przepisz fragment z oryginału i wskaż, co wynika z tego źródła.</p>
     <form id="pdf-evidence-form" class="form-grid">
-      ${field("title", "Tytuł", { required: true })}${field("author", "Autor")}
+      ${field("title", "Tytuł", { required: true, value: title })}${field("author", "Autor czytanego utworu")}
       <label class="field wide">Status<select name="status">${state.pdf.review_statuses.map((status) =>
         `<option value="${html(status)}">${html(status)}</option>`).join("")}</select></label>
       ${field("quote", "Cytat ze skanu", { type: "textarea", required: true, wide: true })}
-      ${field("location", "List / okoliczność", { required: true, wide: true })}
+      ${field("location", "Dokładne miejsce lub okoliczność", { required: true, wide: true })}
       ${field("page", "Strona PDF", { type: "number", value: page, required: true })}
       ${field("printed", "Strona drukowana", { type: "number" })}
       ${field("note", "Uwagi", { wide: true })}
       <div class="dialog-actions field wide">
         <button class="button primary" type="submit">${icon("check")}Zapisz cytat</button>
-        ${page && state.pdf.source_available ? link("Sprawdź skan", `/source.pdf#page=${page}`, "out", true) : ""}
+        ${page && state.pdf.source_available ? link("Sprawdź skan", `${scoped("/source.pdf", true)}#page=${page}`, "out", true) : ""}
       </div>
       <p class="field wide error-text" role="alert" hidden></p>
     </form>`);
@@ -460,22 +497,79 @@ function pdfRunForm() {
   </form>`);
 }
 
+function sourceForm(url = null) {
+  const internet = url !== null;
+  popup(internet ? "Pobierz PDF z internetu" : "Dodaj pliki PDF", `<p class="meta">PDF-y trafią do profilu <strong>${html(authorName())}</strong>. Analiza ruszy automatycznie.</p>
+    <form id="${internet ? "source-url-form" : "upload-form"}" class="form-grid">
+      ${internet ? field("url", "Bezpośredni adres PDF", { value: url, type: "url", wide: true, required: true })
+        : '<label class="field wide">Pliki PDF z komputera<input type="file" name="files" accept=".pdf,application/pdf" multiple required></label>'}
+      <div class="dialog-actions field wide"><button class="button primary" type="submit">${icon(internet ? "download" : "plus")}${internet ? "Pobierz i dodaj PDF" : "Dodaj i analizuj"}</button>
+      ${internet ? action("Dodaj plik z komputera", 'data-action="add-source"', "file") : action("Pobierz z adresu", 'data-action="import-url"', "download")}</div>
+      <p class="field wide meta" role="status" hidden></p>
+      <p class="field wide error-text" role="alert" hidden></p>
+    </form>`);
+}
+
+async function loadAuthor(author, selected = "") {
+  const revision = Symbol();
+  loadAuthor.revision = revision;
+  loadAuthor.pending = true;
+  state.author = author;
+  localStorage.setItem("reymont-author", author);
+  try {
+    const [sources, web] = await Promise.all([request(scoped("/api/sources")), request(scoped("/api/research"))]);
+    if (loadAuthor.revision !== revision) return;
+    const saved = selected || localStorage.getItem(`reymont-source:${author}`);
+    const source = sources.find((item) => item.id === saved)?.id || sources[0]?.id || "";
+    const params = new URLSearchParams({ author, source });
+    const jobs = await request(scoped("/api/jobs"));
+    const pdf = source ? await request(`/api/pdf?${params}`) : emptyPDF;
+    if (loadAuthor.revision !== revision) return;
+    Object.assign(state, { sources, source, pdf, research: web, jobs, ready: true });
+    state.tab = pdf.evidence.length ? "evidence" : "candidates";
+    if (source) localStorage.setItem(`reymont-source:${author}`, source);
+    render();
+  } finally {
+    if (loadAuthor.revision === revision) loadAuthor.pending = false;
+  }
+}
+
+async function selectSource(source) {
+  if (location.hash !== "#pdf") location.hash = "#pdf";
+  state.route = "pdf";
+  await loadAuthor(state.author, source);
+}
+
 async function checkJobs() {
-  if (checkJobs.active) return;
+  if (checkJobs.active || loadAuthor.pending) return;
   checkJobs.active = true;
   try {
-    const jobs = await request("/api/jobs");
+    const { author, source } = state;
+    const [jobs, sources] = await Promise.all([request(scoped("/api/jobs")), request(scoped("/api/sources"))]);
+    if (state.author !== author || state.source !== source || loadAuthor.pending) return;
     let updated = false;
-    for (const [key, job] of Object.entries(jobs)) {
-      const previous = state.jobs[key];
-      const completed = job.status === "success" && (previous?.revision !== job.revision || previous?.status === "running");
+    for (const [key, jobId] of [["pdf", source], ["research", "research"]]) {
+      const job = jobs[jobId];
+      const previous = state.jobs[jobId];
+      const completed = job?.status === "success" && (previous?.revision !== job.revision || previous?.status !== "success");
       if (completed) {
-        state[key] = await request(`/api/${key}`);
+        const result = await request(scoped(`/api/${key}`, key === "pdf"));
+        if (state.author !== author || state.source !== source || loadAuthor.pending) return;
+        state[key] = result;
         updated ||= key === state.route;
       }
     }
-    const changed = JSON.stringify(jobs[state.route]) !== JSON.stringify(state.jobs[state.route]);
+    const jobId = state.route === "pdf" ? source : "research";
+    const changed = JSON.stringify(jobs[jobId]) !== JSON.stringify(state.jobs[jobId]);
     state.jobs = jobs;
+    if (!source && sources.length) {
+      await loadAuthor(author, sources[0].id);
+      return;
+    }
+    if (JSON.stringify(state.sources) !== JSON.stringify(sources)) {
+      state.sources = sources;
+      renderSidebar();
+    }
     if (updated) render();
     else if (changed) renderJob();
   } catch {
@@ -494,23 +588,29 @@ document.addEventListener("input", (event) => {
     paintRows();
     return;
   }
-  if (target.id === "web-query") {
-    state.webQuery = target.value;
-    document.querySelector("#web-targets").innerHTML = webTargets(target.value);
-    return;
-  }
-  if (target.id !== "result-query" && !target.dataset.column) return;
+  if (!target.dataset.column) return;
   const filter = currentFilter();
-  if (target.dataset.column) filter.columns[target.dataset.column] = target.value;
-  else filter.query = target.value;
+  filter.columns[target.dataset.column] = target.value;
   filter.page = 1;
   paintRows();
 });
 
+document.querySelector("#author-select").addEventListener("change", async (event) => {
+  try {
+    await loadAuthor(event.target.value);
+  } catch (error) {
+    message(error.message);
+  }
+});
+
 document.addEventListener("click", async (event) => {
   const item = event.target.closest("button");
-  if (!item || item.disabled) return;
-  const { action: task, record, tab, pager, sort, page, status } = item.dataset;
+  if (!item || item.disabled || !state.ready || loadAuthor.pending) return;
+  const { action: task, record, tab, pager, sort, page, status, source, title, url } = item.dataset;
+  if (source) {
+    try { await selectSource(source); } catch (error) { message(error.message); }
+    return;
+  }
   if (record !== undefined) return showDetails(Number(record));
   if (tab) {
     state.tab = tab;
@@ -532,10 +632,8 @@ document.addEventListener("click", async (event) => {
   }
   if (task === "clear-filters") {
     const filter = currentFilter();
-    filter.query = "";
     filter.columns = {};
     filter.page = 1;
-    view.querySelector("#result-query").value = "";
     const authorFilter = view.querySelector("#hide-reymont");
     if (authorFilter) {
       state.hideReymont = authorFilter.checked = false;
@@ -544,19 +642,25 @@ document.addEventListener("click", async (event) => {
     renderTable();
   }
   if (task === "close") dialog.close();
-  if (task === "add-pdf") pdfForm(page);
+  if (task === "add-pdf") pdfForm(page, title);
+  if (task === "add-author") popup("Dodaj badanego autora", `<form id="author-form" class="form-grid">
+    ${field("name", "Imię i nazwisko lub nazwisko", { wide: true, required: true })}
+    <div class="dialog-actions field wide"><button class="button primary" type="submit">${icon("plus")}Dodaj autora</button></div>
+    <p class="field wide error-text" role="alert" hidden></p></form>`);
+  if (task === "add-source") sourceForm();
+  if (task === "import-url") sourceForm(url || "");
   if (task === "add-web") researchForm();
   if (task === "launch-pdf") pdfRunForm();
   if (task === "launch-web" || task === "web-status") {
     item.disabled = true;
     try {
       if (task === "launch-web") {
-        await request("/api/research/run", { query: state.webQuery });
+        await request(scoped("/api/research/run"), {});
         await checkJobs();
       } else {
-        await request("/api/research/status", { id: item.closest("[data-web-record]").dataset.webRecord, status });
+        await request(scoped("/api/research/status"), { id: item.closest("[data-web-record]").dataset.webRecord, status });
         dialog.close();
-        state.research = await request("/api/research");
+        state.research = await request(scoped("/api/research"));
         render();
         message("Status wzmianki zapisany.");
       }
@@ -569,35 +673,67 @@ document.addEventListener("click", async (event) => {
 
 document.addEventListener("submit", async (event) => {
   const form = event.target;
-  if (!["web-query-form", "pdf-run-form", "pdf-evidence-form", "web-evidence-form"].includes(form.id)) return;
+  if (!["author-form", "upload-form", "source-url-form", "pdf-run-form", "pdf-evidence-form", "web-evidence-form"].includes(form.id)) return;
   event.preventDefault();
-  if (form.id === "web-query-form") {
-    window.open(`https://www.google.com/search?q=${encodeURIComponent(state.webQuery.trim())}`, "_blank", "noopener,noreferrer");
-    return;
-  }
   const submit = form.querySelector('button[type="submit"]');
   const errorBox = form.querySelector(".error-text");
   submit.disabled = true;
   errorBox.hidden = true;
   const values = Object.fromEntries(new FormData(form));
   try {
-    if (form.id === "pdf-run-form") {
-      await request("/api/pdf/run", values);
+    if (form.id === "author-form") {
+      const author = await request("/api/authors", values);
+      state.authors = await request("/api/authors");
+      dialog.close();
+      state.route = "pdf";
+      location.hash = "#pdf";
+      await loadAuthor(author.id);
+    } else if (form.id === "source-url-form" || form.id === "upload-form") {
+      const progress = form.querySelector('[role="status"]');
+      const importedInto = state.author;
+      progress.hidden = false;
+      let selected = "";
+      const errors = [];
+      if (form.id === "source-url-form") {
+        progress.textContent = "Pobieranie PDF…";
+        ({ id: selected } = await request(scoped("/api/sources/download"), values));
+      } else {
+        const uploadPath = scoped("/api/sources/upload");
+        for (const file of form.elements.files.files) {
+          progress.textContent = `Dodawanie ${file.name}…`;
+          try {
+            ({ id: selected } = await request(uploadPath, undefined, { method: "POST", body: file,
+              headers: { "Content-Type": "application/pdf", "X-PDF-Name": encodeURIComponent(file.name) } }));
+          } catch (error) {
+            errors.push(`${file.name}: ${error.message}`);
+          }
+        }
+      }
+      progress.hidden = true;
+      if (errors.length) {
+        if (selected && state.author === importedInto) await loadAuthor(importedInto, selected);
+        throw new Error(errors.join(" "));
+      }
+      if (form.isConnected && dialog.open) dialog.close();
+      if (state.author === importedInto) await selectSource(selected);
+      message("PDF dodany. Wyniki pojawią się po analizie.");
+    } else if (form.id === "pdf-run-form") {
+      await request(scoped("/api/pdf/run", true), values);
       dialog.close();
       await checkJobs();
     } else if (form.id === "pdf-evidence-form") {
       values.page = Number(values.page);
       values.printed = values.printed ? Number(values.printed) : null;
-      await request("/api/pdf/evidence", values);
+      await request(scoped("/api/pdf/evidence", true), values);
       dialog.close();
-      state.pdf = await request("/api/pdf");
+      state.pdf = await request(scoped("/api/pdf", true));
       state.tab = "evidence";
       render();
       message("Cytat z PDF został zapisany.");
     } else {
-      await request("/api/research/evidence", values);
+      await request(scoped("/api/research/evidence"), values);
       dialog.close();
-      state.research = await request("/api/research");
+      state.research = await request(scoped("/api/research"));
       render();
       message("Źródło internetowe zostało zapisane.");
     }
@@ -611,20 +747,21 @@ document.addEventListener("submit", async (event) => {
 document.addEventListener("toggle", ({ target }) => {
   if (!target.open || !target.dataset.scan || target.querySelector("img")) return;
   const img = document.createElement("img");
-  img.src = `/scan/${target.dataset.scan}.png`;
+  img.src = target.dataset.scanUrl;
   img.alt = `Skan strony PDF ${target.dataset.scan}`;
   target.append(img);
 }, true);
 
 window.addEventListener("hashchange", () => {
   state.route = currentRoute();
-  if (state.ready) render();
+  if (state.ready && !loadAuthor.pending) render();
 });
 
-Promise.all([request("/api/pdf"), request("/api/research"), request("/api/jobs")])
-  .then(([pdf, web, jobs]) => {
-    Object.assign(state, { pdf, research: web, jobs, ready: true });
-    render();
+request("/api/authors")
+  .then(async (authors) => {
+    state.authors = authors;
+    const saved = localStorage.getItem("reymont-author");
+    await loadAuthor(authors.find((author) => author.id === saved)?.id || authors[0].id);
     setInterval(checkJobs, 1700);
   })
   .catch((error) => {

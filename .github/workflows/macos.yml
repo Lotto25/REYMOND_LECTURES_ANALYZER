@@ -1,0 +1,29 @@
+name: Test paczki macOS
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  package:
+    name: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [macos-15, macos-15-intel]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v6
+      - name: Zbuduj i rozpakuj paczkę
+        run: |
+          python3 tools/build_package.py --platform macos
+          ditto -x -k dist/Lektury-Reymonta-macOS.zip "$RUNNER_TEMP/Paczka próbna"
+      - name: Uruchom instalator i sprawdź oba panele
+        run: |
+          cd "$RUNNER_TEMP/Paczka próbna/Lektury-Reymonta"
+          ./Uruchom-panel.command --help
+          ./Uruchom-panel.command --help
+          .runtime/venv/bin/python -m unittest discover -s "$GITHUB_WORKSPACE/tests" -v

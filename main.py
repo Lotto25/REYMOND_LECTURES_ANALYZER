@@ -30,6 +30,16 @@ DIRECT = re.compile(
     r"połykam|pochłonąłem|zajrzałem|j['’]ai lu|gelesen|ich las|i (?:have )?read)\b",
     re.IGNORECASE,
 )
+READ_ACTION = re.compile(
+    r"\b(?:czyta\w*|przeczyta\w*|przejrza\w*|przegląda\w*|studiowa\w*|"
+    r"zapozna\w*\s+się\s+z|wraca\w*\s+do)\b", re.IGNORECASE,
+)
+QUOTED_TITLE = re.compile(r'[„«»“"]([^„«»“”".!?]{2,130})[”»«"]')
+CAPITALIZED_TITLE = re.compile(
+    r"^\s+(?:(?:właśnie|już|cał[ąye]|ponownie|sobie)\s+)*"
+    r"([A-ZĄĆĘŁŃÓŚŹŻ][\w-]*(?: (?:z|i|w|o|nad|pod|oraz) [A-ZĄĆĘŁŃÓŚŹŻ][\w-]*"
+    r"| [A-ZĄĆĘŁŃÓŚŹŻ][\w-]*){0,5})\b"
+)
 
 
 def default_tessdata():
@@ -214,7 +224,22 @@ def retry(args):
                         print(f"Zapisano drugi odczyt {position}/{len(pending)}.", flush=True)
 
 
-def matches(source, pages, patterns, reviewed=None):
+def possible_titles(text):
+    for action in READ_ACTION.finditer(text):
+        after = re.split(r"(?<=[.!?;])\s", text[action.end():action.end() + 180], maxsplit=1)[0]
+        quoted = list(QUOTED_TITLE.finditer(after))
+        if quoted and quoted[0].start() < 65:
+            for title in quoted:
+                yield title.group(1).strip(), action.start(), action.end() + title.end()
+        else:
+            title = CAPITALIZED_TITLE.match(after)
+            if title:
+                yield title.group(1), action.start(), action.end() + title.end()
+
+
+def matches(source, pages, patterns, reviewed=None, author=""):
+    surname = re.findall(r"[^\W\d_]+", author)[-1] if author else ""
+    subject = re.compile(rf"\b{re.escape(surname)}(?:a|owi|em|u|ie|owi)?\b", re.IGNORECASE) if surname else None
     for number, ocr, embedded, confidence, error, alternate, alternate_confidence in pages:
         if error is not None:
             continue
@@ -225,6 +250,15 @@ def matches(source, pages, patterns, reviewed=None):
             layers += tuple(("Sprawdzony cytat", quote, None) for quote in reviewed.get(number, ()))
         for layer, text, score in layers:
             text = normalized(text)
+            if author:
+                for title, start, end in possible_titles(text):
+                    snippet = text[max(0, start - 110):end + 150].strip()
+                    key = ("Tytuł", title.casefold(), snippet.casefold())
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    category = "Możliwy tytuł · nazwisko w pobliżu" if subject and subject.search(snippet) else "Możliwy tytuł"
+                    yield (number, category, layer, title, snippet, f"{source.as_uri()}#page={number}", score)
             for label, pattern in patterns:
                 for match in pattern.finditer(text):
                     snippet = text[max(0, match.start() - 165):match.end() + 230].strip()
@@ -296,8 +330,10 @@ def export(args):
     if review.get("title_patterns"):
         titles = "|".join(f"(?:{pattern})" for pattern in review["title_patterns"])
         patterns.append(("Wariant tytułu", re.compile(titles, re.IGNORECASE)))
-    candidates = list(matches(source, pages, patterns))
-    candidates.sort(key=lambda row: ({"Sygnał lektury": 0, "Wariant tytułu": 1}.get(row[1], 2), row[0]))
+    candidates = list(matches(source, pages, patterns, author=args.author))
+    priority = {"Możliwy tytuł · nazwisko w pobliżu": 0, "Możliwy tytuł": 1,
+                "Sygnał lektury": 2, "Wariant tytułu": 3}
+    candidates.sort(key=lambda row: (priority.get(row[1], 4), row[0]))
     coverage = []
     for number in range(1, total + 1):
         ocr, embedded, confidence, error, alternate, alternate_confidence = recorded.get(
@@ -361,6 +397,7 @@ def main():
     report.add_argument("--index", type=Path, default=Path("output/strony.sqlite"))
     report.add_argument("--reviewed", type=Path, default=Path("resources/zweryfikowane.json"))
     report.add_argument("--output", type=Path, default=Path("output/raport.json"))
+    report.add_argument("--author", default="", help="Nazwisko badanego autora do wyróżnienia dopasowań")
     report.set_defaults(run=export)
     view = commands.add_parser("show", help="Odczyt wskazanej strony i jej sąsiadów")
     view.add_argument("number", type=int)

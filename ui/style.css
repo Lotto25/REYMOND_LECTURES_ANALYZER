@@ -36,7 +36,19 @@ h1, h2, h3, p { margin: 0; }
 .brand strong { font-weight: normal; }
 .brand-icon { width: 42px; height: 42px; border-radius: 11px; display: grid; place-items: center; background: #294b3d; border: 1px solid #426353; color: #def0dc; flex: none; }
 .brand-icon svg { width: 24px; height: 24px; }
-.navigation { display: grid; gap: 6px; margin-top: 55px; }
+.navigation { display: grid; gap: 6px; margin-top: 18px; }
+.author-nav { display: grid; gap: 7px; margin-top: 28px; }
+.author-nav label, .source-nav-heading span { color: #b6c8bd; font-size: 12px; font-weight: 650; }
+.author-nav select { min-width: 0; width: 100%; padding: 8px; border: 1px solid #51685b; border-radius: 7px; background: var(--pine); color: white; font: inherit; font-size: 13px; }
+.side-control { justify-self: start; padding: 5px 7px; border: 1px solid #51685b; border-radius: 6px; background: transparent; color: white; font: inherit; font-size: 12px; cursor: pointer; }
+.side-control:hover { background: #2b493c; }
+.source-nav { display: flex; flex-direction: column; min-height: 0; margin: 18px 0 12px; }
+.source-nav-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.source-list { display: grid; gap: 4px; padding: 6px 0; overflow: auto; }
+.source-item { display: grid; gap: 4px; padding: 7px 8px; border: 1px solid transparent; border-radius: 7px; color: #e4eee6; background: transparent; font: inherit; font-size: 13px; text-align: left; cursor: pointer; overflow-wrap: anywhere; }
+.source-item small, .source-empty { margin: 0; color: #b6c8bd; font-size: 11px; }
+.source-item:hover, .source-item[aria-current="true"] { background: #2b493c; border-color: #3d5b4d; }
+.source-name { overflow-wrap: anywhere; }
 .nav-caption { margin: 0 13px 10px; color: #adbbb1; font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .13em; }
 .nav-link { display: flex; align-items: center; gap: 11px; padding: 11px 10px; color: #d3ded7; border-radius: 9px; font-size: 14px; white-space: nowrap; border: 1px solid transparent; }
 .nav-link:hover { background: #213e32; }
@@ -194,6 +206,9 @@ blockquote { margin: 0; padding: 10px 14px; border-left: 3px solid #83a28a; back
   .brand-icon { width: 34px; height: 34px; }
   .brand-icon svg { width: 20px; height: 20px; }
   .navigation { display: flex; margin-top: 0; }
+  .author-nav { margin-top: 0; }
+  .source-nav { margin: 0; }
+  .source-list { max-height: 150px; }
   .nav-caption, .sidebar-bottom { display: none; }
   .nav-link { padding: 6px 8px; white-space: normal; }
   .topbar { min-height: 55px; }
