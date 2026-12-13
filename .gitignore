@@ -1,0 +1,16 @@
+/.idea/
+/.venv/
+/.runtime/
+/.runtime-setup-*/
+/dist/
+/outputs/
+/output/*
+!/output/pdf/
+/output/pdf/*
+!/output/pdf/instrukcja-obslugi-reymont.pdf
+/resources/*.pdf
+__pycache__/
+*.py[cod]
+*.log
+.env
+.env.*

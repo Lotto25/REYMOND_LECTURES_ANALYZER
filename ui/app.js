@@ -1,0 +1,633 @@
+"use strict";
+
+const paths = {
+  search: '<circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/>',
+  play: '<path d="m8 5 11 7-11 7Z"/>',
+  download: '<path d="M12 3v12m-4-4 4 4 4-4M5 16v4h14v-4"/>',
+  out: '<path d="M13 5h6v6m0-6-9 9m7-1v6H5V7h6"/>',
+  file: '<path d="M7 3h7l4 4v14H7zM14 3v5h5M10 12h5m-5 4h5"/>',
+  pages: '<rect x="7" y="6" width="12" height="15" rx="1"/><path d="M4 17V3h11"/>',
+  check: '<path d="m5 12 4 4L19 6"/>',
+  list: '<path d="M9 6h11M9 12h11M9 18h11M4 6h1m-1 6h1m-1 6h1"/>',
+  plus: '<path d="M12 5v14M5 12h14"/>',
+  close: '<path d="m6 6 12 12M18 6 6 18"/>',
+  left: '<path d="m14 6-6 6 6 6"/>',
+  right: '<path d="m10 6 6 6-6 6"/>',
+  info: '<circle cx="12" cy="12" r="9"/><path d="M12 11v5m0-8v.1"/>',
+  globe: '<circle cx="12" cy="12" r="9"/><path d="M3 12h18m-9-9c4 4 4 14 0 18-4-4-4-14 0-18Z"/>',
+  filter: '<path d="M4 6h16M7 12h10m-7 6h4"/>',
+  order: '<path d="m8 9 4-4 4 4m-8 6 4 4 4-4"/>',
+  up: '<path d="m7 14 5-5 5 5"/>',
+  down: '<path d="m7 10 5 5 5-5"/>',
+};
+
+const icon = (name) => `<svg viewBox="0 0 24 24" fill="none" stroke="currentColor"
+  stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${paths[name]}</svg>`;
+const html = (value) => String(value ?? "").replace(/[&<>"']/g, (char) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[char]);
+const fold = (value) => String(value ?? "").toLocaleLowerCase("pl").normalize("NFD")
+  .replace(/\p{Diacritic}/gu, "").replaceAll("ł", "l");
+const number = new Intl.NumberFormat("pl-PL");
+const collator = new Intl.Collator("pl", { sensitivity: "base", numeric: true });
+const statusNames = { candidate: "Do sprawdzenia", verified: "Sprawdzone", rejected: "Odrzucone" };
+const emptyPDF = { evidence: [], candidates: [], coverage: [], review_statuses: [] };
+const view = document.querySelector("#view");
+const dialog = document.querySelector("#dialog");
+const dialogContent = document.querySelector("#dialog-content");
+const state = {
+  route: currentRoute(),
+  tab: "evidence",
+  pdf: emptyPDF,
+  research: { records: [], configured: false },
+  jobs: {},
+  filters: {},
+  hideReymont: false,
+  webQuery: "Władysław Reymont czytał lektury listy wspomnienia",
+  ready: false,
+};
+const pageSize = 10;
+
+function currentRoute() {
+  return location.hash === "#research" ? "research" : "pdf";
+}
+
+function activeTable() {
+  return state.route === "research" ? "research" : state.tab;
+}
+
+function authorFilterAvailable() {
+  return ["evidence", "research"].includes(activeTable());
+}
+
+function currentFilter() {
+  const key = activeTable();
+  state.filters[key] ??= { query: "", columns: {}, sort: "", direction: 1, page: 1 };
+  return state.filters[key];
+}
+
+async function request(path, data) {
+  const response = await fetch(path, data === undefined ? {} : {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(data),
+  });
+  const payload = await response.json();
+  if (!response.ok) throw new Error(payload.error || "Wystąpił błąd połączenia z panelem.");
+  return payload;
+}
+
+function message(text) {
+  const notice = document.querySelector("#notice");
+  clearTimeout(message.timer);
+  notice.textContent = text;
+  notice.hidden = false;
+  message.timer = setTimeout(() => { notice.hidden = true; }, 5000);
+}
+
+function action(label, attributes, iconName, look = "") {
+  return `<button type="button" class="button ${look}" ${attributes}>${iconName ? icon(iconName) : ""}${html(label)}</button>`;
+}
+
+function link(label, url, iconName, external = false, look = "button") {
+  const attributes = external ? 'target="_blank" rel="noopener noreferrer"' : "";
+  return `<a class="${look}" href="${html(url)}" ${attributes}>${iconName ? icon(iconName) : ""}${html(label)}</a>`;
+}
+
+function safeWeb(value) {
+  try {
+    const url = new URL(value);
+    if (url.protocol === "https:" || url.protocol === "http:") return url.href;
+  } catch {
+    return "";
+  }
+  return "";
+}
+
+function metric(label, count, glyph, hint = "") {
+  return `<div class="metric"><span class="metric-label">${icon(glyph)}${html(label)}</span>
+    <strong>${html(count)}</strong>${hint ? `<small>${html(hint)}</small>` : ""}</div>`;
+}
+
+function pdfView() {
+  const { pdf } = state;
+  const processed = pdf.coverage.filter((row) => row[2] > 0).length;
+  const control = pdf.coverage.filter((row) => row[5] != null).length;
+  const available = pdf.source_available ? link("Otwórz PDF", "/source.pdf", "out", true) : "";
+  return `<section class="hero">
+    <div class="hero-copy"><div class="eyebrow">Analiza korespondencji</div><h1>Główne źródło</h1>
+    <p class="source-name">${html(pdf.source || "Listy Reymonta z edycji zbiorowych")}</p>
+    ${pdf.source_available ? "" : '<p class="source-name">Włóż PDF o powyższej nazwie do folderu <strong>resources</strong> i odśwież panel.</p>'}</div>
+    <div class="buttons">${available}${action("Uruchom analizę", `data-action="launch-pdf" ${pdf.source_available ? "" : "disabled"}`, "play", "primary")}</div>
+  </section>
+  <div id="job-panel"></div>
+  <div class="metrics" aria-label="Podsumowanie analizy PDF">
+    ${metric("Strony z tekstem OCR", `${number.format(processed)} / ${number.format(pdf.coverage.length)}`, "pages")}
+    ${metric("Sprawdzone wzmianki", number.format(pdf.evidence.length), "check")}
+    ${metric("Tropy automatyczne", number.format(pdf.candidates.length), "list")}
+    ${metric("Strony z drugim OCR", number.format(control), "file")}
+  </div>
+  ${results()}
+  <p class="result-note">${icon("info")}Sprawdzone wpisy zachowują zakres wskazany w liście. Ocena OCR opisuje odczyt strony.</p>`;
+}
+
+function webTargets(query) {
+  const search = (value) => `https://www.google.com/search?q=${encodeURIComponent(value)}`;
+  return [
+    ["Polona", search(`${query} site:polona.pl`)],
+    ["Biblioteki cyfrowe", search(`${query} (site:jbc.bj.uj.edu.pl OR site:rcin.org.pl OR site:wbc.poznan.pl)`)],
+    ["Wikiźródła", search(`${query} site:pl.wikisource.org`)],
+  ].map(([label, url]) => link(label, url, "out", true, "inline-link")).join("");
+}
+
+function researchView() {
+  const { records, configured } = state.research;
+  const verified = records.filter((row) => row.status === "verified").length;
+  const candidates = records.filter((row) => row.status === "candidate").length;
+  const domains = new Set(records.map((row) => safeWeb(row.url)).filter(Boolean).map((url) => new URL(url).hostname)).size;
+  return `<section class="hero research">
+    <div class="hero-copy"><div class="eyebrow">Źródła zewnętrzne</div><h1>Research internetowy</h1>
+    <p>Wyszukuj świadectwa lektur i zapisuj cytaty z dokładną lokalizacją źródła.</p></div>
+    <div class="buttons">${action("Dodaj źródło", 'data-action="add-web"', "plus", "primary")}</div>
+  </section>
+  <div id="job-panel"></div>
+  <section class="research-box" aria-labelledby="web-search-title">
+    <h2 id="web-search-title">Kwerenda internetowa</h2>
+    <form class="query-row" id="web-query-form">
+      <label class="search-field">${icon("globe")}<input aria-label="Zapytanie internetowe" id="web-query" value="${html(state.webQuery)}" maxlength="500" required></label>
+      <button class="button" type="submit">${icon("out")}Szukaj w Google</button>
+      ${action("Uruchom kwerendę API", `data-action="launch-web" ${configured ? "" : "disabled"}`, "play", "primary")}
+    </form>
+    <div class="research-links"><span>Przeszukaj</span><span id="web-targets" class="research-links">${webTargets(state.webQuery)}</span></div>
+    <p>${configured ? "Automatyczna kwerenda zapisuje znalezione cytaty jako tropy do sprawdzenia." : "Kwerenda automatyczna pojawi się po ustawieniu OPENAI_API_KEY. Wyszukiwanie w przeglądarce i dodawanie źródeł działa od razu."}</p>
+  </section>
+  <div class="metrics three" aria-label="Podsumowanie kwerendy">
+    ${metric("Sprawdzone wzmianki", number.format(verified), "check")}
+    ${metric("Do sprawdzenia", number.format(candidates), "list")}
+    ${metric("Serwisy źródłowe", number.format(domains), "globe")}
+  </div>
+  ${results()}`;
+}
+
+function results() {
+  const pdf = state.route === "pdf";
+  const tabs = [
+    ["evidence", "Sprawdzone cytaty", state.pdf.evidence.length],
+    ["candidates", "Tropy automatyczne", state.pdf.candidates.length],
+    ["coverage", "Pokrycie PDF", state.pdf.coverage.length],
+  ];
+  return `<section class="results" aria-labelledby="results-title">
+    <div class="results-head"><div class="results-heading">
+    <h2 id="results-title">${pdf ? "Wyniki analizy" : "Zapisane źródła"}</h2>
+    ${pdf ? action("Dodaj cytat", 'data-action="add-pdf"', "plus", "small") : ""}
+    </div>
+    ${pdf ? `<div class="tabs" aria-label="Zestawy wyników">${tabs.map(([key, label, count]) =>
+      `<button type="button" class="tab" data-tab="${key}" aria-pressed="${key === state.tab}">
+        ${label}<span class="count">${number.format(count)}</span></button>`).join("")}</div>` : ""}
+    </div>
+    <div class="table-tools">
+      <label class="search-field">${icon("search")}<input type="search" id="result-query" aria-label="Szukaj we wszystkich kolumnach"
+        placeholder="Szukaj w wynikach…" value="${html(currentFilter().query)}"></label>
+      ${action("Wyczyść filtry", 'data-action="clear-filters"', "filter", "small")}
+      ${authorFilterAvailable() ? `<label class="author-filter" title="Na podstawie kolumny Autor">
+        <input type="checkbox" id="hide-reymont" ${state.hideReymont ? "checked" : ""}>Ukryj utwory Reymonta
+      </label>` : ""}
+    </div>
+    <p class="mobile-table-hint">Przewiń tabelę w bok, aby zobaczyć pozostałe kolumny.</p>
+    <div class="table-scroll" id="table"></div>
+    <div id="pagination"></div>
+  </section>`;
+}
+
+const badge = (value, css = "") => `<span class="badge ${css}">${html(value)}</span>`;
+const textCell = (value) => html(value || "—");
+const quoteCell = (value) => `<span class="cell-quote">${html(value || "—")}</span>`;
+const titleCell = (value, index) => `<button type="button" class="title-button" data-record="${index}">${html(value)}</button>`;
+const pageCell = (record) => `<span class="page-num">${record.page}</span>
+  ${record.printed ? `<span class="meta">druk ${record.printed}</span>` : ""}`;
+
+function tableData() {
+  if (activeTable() === "evidence") return {
+    rows: state.pdf.evidence.map(([title, author, status, quote, location, printed, page, , note]) => (
+      { title, author, status, quote, location, page, printed, note }
+    )),
+    columns: [
+      ["title", "Tytuł", (row, index) => titleCell(row.title, index), "title-col"],
+      ["author", "Autor", (row) => textCell(row.author)],
+      ["quote", "Cytat", (row) => quoteCell(row.quote), "quote-col"],
+      ["status", "Status", (row) => badge(row.status, pdfStatus(row.status)), "status-col"],
+      ["page", "Strona PDF", pageCell, "page-col"],
+    ],
+  };
+  if (activeTable() === "candidates") return {
+    rows: state.pdf.candidates.map(([page, status, layer, term, quote, , score]) => ({ page, status, layer, term, quote, score })),
+    columns: [
+      ["term", "Dopasowanie", (row, index) => titleCell(row.term, index), "title-col"],
+      ["quote", "Kontekst", (row) => quoteCell(row.quote), "quote-col"],
+      ["status", "Typ", (row) => badge(row.status, "candidate"), "status-col"],
+      ["layer", "Odczyt", (row) => textCell(row.layer)],
+      ["page", "Strona PDF", pageCell, "page-col"],
+    ],
+  };
+  if (activeTable() === "coverage") return {
+    rows: state.pdf.coverage.map(([page, status, ocr, embedded, score, control, controlScore]) => (
+      { page, status, ocr, embedded, score, control, controlScore }
+    )),
+    columns: [
+      ["page", "Strona PDF", (row, index) => titleCell(row.page, index), "page-col"],
+      ["status", "Status odczytu", (row) => badge(row.status, row.status === "Tekst zapisany" ? "verified" : "candidate")],
+      ["ocr", "Znaki OCR", (row) => html(row.ocr)],
+      ["embedded", "Znaki PDF", (row) => html(row.embedded)],
+      ["score", "Ocena OCR", (row) => html(row.score ?? "—")],
+      ["control", "Znaki kontroli", (row) => html(row.control ?? "—")],
+      ["controlScore", "Ocena kontroli", (row) => html(row.controlScore ?? "—")],
+    ],
+  };
+  return {
+    rows: state.research.records.map((record) => ({ ...record, statusLabel: statusNames[record.status] })),
+    columns: [
+      ["title", "Tytuł", (row, index) => titleCell(row.title, index), "title-col"],
+      ["author", "Autor", (row) => textCell(row.author)],
+      ["quote", "Cytat", (row) => quoteCell(row.quote), "quote-col"],
+      ["source", "Źródło", (row) => safeWeb(row.url) ? link(row.source, safeWeb(row.url), "out", true, "inline-link source-link")
+        : textCell(row.source), "source-col"],
+      ["statusLabel", "Status", (row) => badge(row.statusLabel, row.status), "status-col"],
+    ],
+  };
+}
+
+function pdfStatus(status) {
+  if (status.startsWith("Potwierdzon") || status.startsWith("Lektura")) return "verified";
+  return status.startsWith("Wzmianka") || status.startsWith("Cytat") ? "candidate" : "";
+}
+
+function renderTable() {
+  const filter = currentFilter();
+  const { columns } = tableData();
+  document.querySelector("#table").innerHTML = `<table class="result-table">
+    <thead><tr>${columns.map(([key, label, , css]) => {
+    const active = filter.sort === key;
+    const direction = filter.direction === 1 ? "ascending" : "descending";
+    return `<th scope="col" class="${css || ""}" ${active ? `aria-sort="${direction}"` : ""}>
+      <button type="button" class="column-sort" data-sort="${key}" aria-label="Sortuj: ${html(label)}">
+      ${html(label)}${icon(active ? (filter.direction === 1 ? "up" : "down") : "order")}</button></th>`;
+  }).join("")}<th scope="col" class="action-col"><span class="sr-only">Szczegóły</span></th></tr>
+  <tr class="column-filters">${columns.map(([key, label]) => `<td>
+    <input type="search" data-column="${key}" aria-label="Filtr: ${html(label)}"
+      placeholder="Filtruj…" value="${html(filter.columns[key])}">
+  </td>`).join("")}<td></td></tr></thead><tbody id="result-rows"></tbody></table>`;
+  paintRows();
+}
+
+function searchableValues(row, key) {
+  if (key === "page") return [row.page, row.printed];
+  if (key === "source") return [row.source, row.location, row.url];
+  return [row[key]];
+}
+
+function paintRows() {
+  const { columns, rows } = tableData();
+  const filter = currentFilter();
+  const q = fold(filter.query).trim();
+  const terms = Object.entries(filter.columns).map(([key, term]) => [key, fold(term).trim()]).filter(([,term]) => term);
+  const excluded = state.hideReymont && authorFilterAvailable()
+    ? new Set(state[state.route].reymont_rows) : new Set();
+  const matching = rows.map((row, index) => ({ row, index })).filter(({ row, index }) =>
+    !excluded.has(index)
+    && (!q || Object.values(row).some((value) => fold(value).includes(q)))
+    && terms.every(([key, term]) => searchableValues(row, key).some((value) => fold(value).includes(term))));
+  if (filter.sort) {
+    const order = filter.sort;
+    matching.sort((a, b) => {
+      const left = a.row[order];
+      const right = b.row[order];
+      if (left == null || left === "") return right == null || right === "" ? 0 : 1;
+      if (right == null || right === "") return -1;
+      return filter.direction * (typeof left === "number" && typeof right === "number"
+        ? left - right : collator.compare(left, right));
+    });
+  }
+  const pages = Math.max(1, Math.ceil(matching.length / pageSize));
+  filter.page = Math.min(filter.page, pages);
+  const start = (filter.page - 1) * pageSize;
+  const shown = matching.slice(start, start + pageSize);
+  document.querySelector("#result-rows").innerHTML = shown.length ? shown.map(({ row, index }) => `<tr>
+    ${columns.map(([, , render, css]) => `<td class="${css || ""}">${render(row, index)}</td>`).join("")}
+    <td class="action-col"><button type="button" class="icon-button" data-record="${index}" aria-label="Otwórz szczegóły">${icon("right")}</button></td></tr>`).join("")
+    : `<tr><td class="empty" colspan="${columns.length + 1}">${rows.length ? "Brak wyników dla tych filtrów." : "W tej tabeli nie ma jeszcze wyników."}</td></tr>`;
+  document.querySelector("#pagination").innerHTML = `<div class="table-footer">
+    <span aria-live="polite">${matching.length ? `${number.format(start + 1)}–${number.format(start + shown.length)} z ${number.format(matching.length)}`
+      : "0 wyników"}${matching.length !== rows.length ? ` · wszystkie ${number.format(rows.length)}` : ""}</span>
+    <div class="pagination"><button type="button" class="icon-button" data-pager="-1" aria-label="Poprzednia strona" ${filter.page === 1 ? "disabled" : ""}>${icon("left")}</button>
+    <span>${filter.page} / ${pages}</span>
+    <button type="button" class="icon-button" data-pager="1" aria-label="Następna strona" ${filter.page === pages ? "disabled" : ""}>${icon("right")}</button></div></div>`;
+}
+
+function renderJob() {
+  const target = document.querySelector("#job-panel");
+  const job = state.jobs[state.route];
+  if (!target || !job) return;
+  target.innerHTML = job.status === "idle" ? "" : `<details class="job ${job.status}" ${job.status === "running" ? "open" : ""}>
+    <summary role="status">${html(job.stage)}</summary>
+    <pre>${html(job.log.join("\n") || "Oczekiwanie na wynik…")}</pre>
+  </details>`;
+  const button = view.querySelector(state.route === "pdf" ? '[data-action="launch-pdf"]' : '[data-action="launch-web"]');
+  if (button) button.disabled = job.status === "running"
+    || (state.route === "research" ? !state.research.configured : !state.pdf.source_available);
+}
+
+function renderDownloads() {
+  const pdf = state.route === "pdf";
+  const csvPath = {
+    evidence: "/download/pdf.csv", candidates: "/download/tropy.csv",
+    coverage: "/download/pokrycie.csv", research: "/download/research.csv",
+  }[activeTable()];
+  const csvUrl = state.hideReymont && authorFilterAvailable() ? `${csvPath}?hide_reymont=1` : csvPath;
+  document.querySelector("#top-actions").innerHTML =
+    (pdf && state.pdf.workbook_available ? link("Excel z pilotażu", "/download/pilot.xlsx", "file") : "")
+    + link("Pobierz CSV", csvUrl, "download");
+}
+
+function render() {
+  const pdf = state.route === "pdf";
+  document.querySelectorAll("[data-route]").forEach((item) => {
+    if (item.dataset.route === state.route) item.setAttribute("aria-current", "page");
+    else item.removeAttribute("aria-current");
+  });
+  document.querySelector("#crumb").textContent = pdf ? "Główne źródło" : "Research internetowy";
+  renderDownloads();
+  view.innerHTML = pdf ? pdfView() : researchView();
+  view.setAttribute("aria-busy", "false");
+  renderTable();
+  renderJob();
+}
+
+function popup(title, body, subtitles = "") {
+  dialogContent.innerHTML = `<div class="dialog-header"><div><h2 id="dialog-title">${html(title)}</h2>
+    ${subtitles ? `<div class="meta">${html(subtitles)}</div>` : ""}</div>
+    <button type="button" class="icon-button" data-action="close" aria-label="Zamknij">${icon("close")}</button></div>
+    <div class="dialog-body">${body}</div>`;
+  if (!dialog.open) dialog.showModal();
+  else dialog.querySelector("[data-action='close']").focus();
+}
+
+function scanPreview(page) {
+  if (!state.pdf.source_available) return "";
+  return `<details class="scan" data-scan="${page}">
+    <summary>Podgląd skanu strony ${page}</summary></details>`;
+}
+
+function showDetails(index) {
+  const row = tableData().rows[index];
+  if (!row) return;
+  if (activeTable() === "research") {
+    const url = safeWeb(row.url);
+    const actions = row.status === "candidate"
+      ? action("Oznacz jako sprawdzone", 'data-action="web-status" data-status="verified"', "check", "primary")
+        + action("Odrzuć trop", 'data-action="web-status" data-status="rejected"', null)
+      : action("Przenieś do sprawdzenia", 'data-action="web-status" data-status="candidate"', null);
+    popup(row.title, `<div>${badge(row.statusLabel, row.status)}</div><blockquote>${html(row.quote)}</blockquote>
+      <p><strong>${html(row.source)}</strong><br>${html(row.location)}</p>
+      ${row.note ? `<p>${html(row.note)}</p>` : ""}
+      <div class="dialog-actions" data-web-record="${html(row.id)}">
+      ${url ? link("Otwórz źródło", url, "out", true) : ""}${actions}</div>`, row.author);
+    return;
+  }
+  const title = row.title || row.term || `Strona PDF ${row.page}`;
+  popup(title, `<div>${badge(row.status, pdfStatus(row.status))}</div>
+    ${row.quote ? `<blockquote>${html(row.quote)}</blockquote>` : ""}
+    ${row.location ? `<p><strong>${html(row.location)}</strong></p>` : ""}
+    <p class="meta">PDF ${row.page}${row.printed ? ` · strona drukowana ${row.printed}` : ""}${row.layer
+      ? ` · ${html(row.layer)}` : ""}${row.score != null ? ` · ocena OCR ${row.score}` : ""}</p>
+    ${row.note ? `<p>${html(row.note)}</p>` : ""}
+    <div class="dialog-actions">${state.pdf.source_available ? link("Otwórz stronę PDF", `/source.pdf#page=${row.page}`, "out", true) : ""}
+    ${activeTable() !== "evidence" ? action("Dodaj sprawdzony cytat", `data-action="add-pdf" data-page="${row.page}"`, "plus", "primary") : ""}</div>
+    ${scanPreview(row.page)}`, row.author);
+}
+
+function field(name, label, options = {}) {
+  const { value = "", type = "text", required = false, wide = false } = options;
+  const attributes = `name="${name}" ${required ? "required" : ""}`;
+  const control = type === "textarea" ? `<textarea ${attributes}>${html(value)}</textarea>`
+    : `<input ${attributes} type="${type}" value="${html(value)}" ${type === "number" ? 'min="1" step="1"' : ""}>`;
+  return `<label class="field ${wide ? "wide" : ""}">${label}${control}</label>`;
+}
+
+function pdfForm(page = "") {
+  popup("Dodaj sprawdzony cytat", `<p class="meta">Przepisz fragment z oryginalnego skanu i wpisz zakres, który wynika z listu.</p>
+    <form id="pdf-evidence-form" class="form-grid">
+      ${field("title", "Tytuł", { required: true })}${field("author", "Autor")}
+      <label class="field wide">Status<select name="status">${state.pdf.review_statuses.map((status) =>
+        `<option value="${html(status)}">${html(status)}</option>`).join("")}</select></label>
+      ${field("quote", "Cytat ze skanu", { type: "textarea", required: true, wide: true })}
+      ${field("location", "List / okoliczność", { required: true, wide: true })}
+      ${field("page", "Strona PDF", { type: "number", value: page, required: true })}
+      ${field("printed", "Strona drukowana", { type: "number" })}
+      ${field("note", "Uwagi", { wide: true })}
+      <div class="dialog-actions field wide">
+        <button class="button primary" type="submit">${icon("check")}Zapisz cytat</button>
+        ${page && state.pdf.source_available ? link("Sprawdź skan", `/source.pdf#page=${page}`, "out", true) : ""}
+      </div>
+      <p class="field wide error-text" role="alert" hidden></p>
+    </form>`);
+}
+
+function researchForm() {
+  popup("Dodaj źródło internetowe", `<form id="web-evidence-form" class="form-grid">
+    ${field("title", "Tytuł", { required: true })}${field("author", "Autor")}
+    ${field("quote", "Cytat", { required: true, wide: true, type: "textarea" })}
+    ${field("source", "Opis źródła", { required: true, wide: true })}
+    ${field("location", "Strona, rozdział lub inne dokładne miejsce", { required: true, wide: true })}
+    ${field("url", "Bezpośredni adres źródła", { type: "url", required: true, wide: true })}
+    ${field("note", "Uwagi", { wide: true })}
+    <label class="field">Status<select name="status"><option value="candidate">Do sprawdzenia</option>
+      <option value="verified">Sprawdzone ze źródłem</option></select></label>
+    <div class="dialog-actions field wide"><button class="button primary" type="submit">${icon("check")}Zapisz źródło</button></div>
+    <p class="field wide error-text" role="alert" hidden></p>
+  </form>`);
+}
+
+function pdfRunForm() {
+  popup("Uruchom analizę PDF", `<form id="pdf-run-form" class="form-grid">
+    <div class="choices field wide">
+      <label class="choice"><input name="mode" type="radio" value="resume" checked>
+        <span><strong>Wznów i odśwież</strong><span class="meta">Odczyt brakujących stron, kontrolny OCR i nowa tabela.</span></span></label>
+      <label class="choice"><input name="mode" type="radio" value="full">
+        <span><strong>Przelicz cały PDF</strong><span class="meta">Nowy OCR wszystkich stron z zachowaniem ręcznie zapisanych cytatów.</span></span></label>
+    </div>
+    <div class="dialog-actions field wide"><button type="submit" class="button primary">${icon("play")}Rozpocznij</button></div>
+    <p class="field wide error-text" role="alert" hidden></p>
+  </form>`);
+}
+
+async function checkJobs() {
+  if (checkJobs.active) return;
+  checkJobs.active = true;
+  try {
+    const jobs = await request("/api/jobs");
+    let updated = false;
+    for (const [key, job] of Object.entries(jobs)) {
+      const previous = state.jobs[key];
+      const completed = job.status === "success" && (previous?.revision !== job.revision || previous?.status === "running");
+      if (completed) {
+        state[key] = await request(`/api/${key}`);
+        updated ||= key === state.route;
+      }
+    }
+    const changed = JSON.stringify(jobs[state.route]) !== JSON.stringify(state.jobs[state.route]);
+    state.jobs = jobs;
+    if (updated) render();
+    else if (changed) renderJob();
+  } catch {
+    // The local server may be restarting. A later poll can refresh its state.
+  } finally {
+    checkJobs.active = false;
+  }
+}
+
+document.addEventListener("input", (event) => {
+  const { target } = event;
+  if (target.id === "hide-reymont") {
+    state.hideReymont = target.checked;
+    currentFilter().page = 1;
+    renderDownloads();
+    paintRows();
+    return;
+  }
+  if (target.id === "web-query") {
+    state.webQuery = target.value;
+    document.querySelector("#web-targets").innerHTML = webTargets(target.value);
+    return;
+  }
+  if (target.id !== "result-query" && !target.dataset.column) return;
+  const filter = currentFilter();
+  if (target.dataset.column) filter.columns[target.dataset.column] = target.value;
+  else filter.query = target.value;
+  filter.page = 1;
+  paintRows();
+});
+
+document.addEventListener("click", async (event) => {
+  const item = event.target.closest("button");
+  if (!item || item.disabled) return;
+  const { action: task, record, tab, pager, sort, page, status } = item.dataset;
+  if (record !== undefined) return showDetails(Number(record));
+  if (tab) {
+    state.tab = tab;
+    render();
+    view.querySelector(`[data-tab="${tab}"]`).focus();
+  }
+  if (pager) {
+    currentFilter().page += Number(pager);
+    paintRows();
+    view.querySelector(`[data-pager="${pager}"]:not(:disabled)`)?.focus();
+  }
+  if (sort) {
+    const filter = currentFilter();
+    filter.direction = filter.sort === sort ? -filter.direction : 1;
+    filter.sort = sort;
+    filter.page = 1;
+    renderTable();
+    view.querySelector(`[data-sort="${sort}"]`).focus();
+  }
+  if (task === "clear-filters") {
+    const filter = currentFilter();
+    filter.query = "";
+    filter.columns = {};
+    filter.page = 1;
+    view.querySelector("#result-query").value = "";
+    const authorFilter = view.querySelector("#hide-reymont");
+    if (authorFilter) {
+      state.hideReymont = authorFilter.checked = false;
+      renderDownloads();
+    }
+    renderTable();
+  }
+  if (task === "close") dialog.close();
+  if (task === "add-pdf") pdfForm(page);
+  if (task === "add-web") researchForm();
+  if (task === "launch-pdf") pdfRunForm();
+  if (task === "launch-web" || task === "web-status") {
+    item.disabled = true;
+    try {
+      if (task === "launch-web") {
+        await request("/api/research/run", { query: state.webQuery });
+        await checkJobs();
+      } else {
+        await request("/api/research/status", { id: item.closest("[data-web-record]").dataset.webRecord, status });
+        dialog.close();
+        state.research = await request("/api/research");
+        render();
+        message("Status wzmianki zapisany.");
+      }
+    } catch (error) {
+      item.disabled = false;
+      message(error.message);
+    }
+  }
+});
+
+document.addEventListener("submit", async (event) => {
+  const form = event.target;
+  if (!["web-query-form", "pdf-run-form", "pdf-evidence-form", "web-evidence-form"].includes(form.id)) return;
+  event.preventDefault();
+  if (form.id === "web-query-form") {
+    window.open(`https://www.google.com/search?q=${encodeURIComponent(state.webQuery.trim())}`, "_blank", "noopener,noreferrer");
+    return;
+  }
+  const submit = form.querySelector('button[type="submit"]');
+  const errorBox = form.querySelector(".error-text");
+  submit.disabled = true;
+  errorBox.hidden = true;
+  const values = Object.fromEntries(new FormData(form));
+  try {
+    if (form.id === "pdf-run-form") {
+      await request("/api/pdf/run", values);
+      dialog.close();
+      await checkJobs();
+    } else if (form.id === "pdf-evidence-form") {
+      values.page = Number(values.page);
+      values.printed = values.printed ? Number(values.printed) : null;
+      await request("/api/pdf/evidence", values);
+      dialog.close();
+      state.pdf = await request("/api/pdf");
+      state.tab = "evidence";
+      render();
+      message("Cytat z PDF został zapisany.");
+    } else {
+      await request("/api/research/evidence", values);
+      dialog.close();
+      state.research = await request("/api/research");
+      render();
+      message("Źródło internetowe zostało zapisane.");
+    }
+  } catch (error) {
+    errorBox.textContent = error.message;
+    errorBox.hidden = false;
+    submit.disabled = false;
+  }
+});
+
+document.addEventListener("toggle", ({ target }) => {
+  if (!target.open || !target.dataset.scan || target.querySelector("img")) return;
+  const img = document.createElement("img");
+  img.src = `/scan/${target.dataset.scan}.png`;
+  img.alt = `Skan strony PDF ${target.dataset.scan}`;
+  target.append(img);
+}, true);
+
+window.addEventListener("hashchange", () => {
+  state.route = currentRoute();
+  if (state.ready) render();
+});
+
+Promise.all([request("/api/pdf"), request("/api/research"), request("/api/jobs")])
+  .then(([pdf, web, jobs]) => {
+    Object.assign(state, { pdf, research: web, jobs, ready: true });
+    render();
+    setInterval(checkJobs, 1700);
+  })
+  .catch((error) => {
+    view.innerHTML = `<p class="loading error-text">${html(error.message)} Odśwież stronę, aby spróbować ponownie.</p>`;
+    view.setAttribute("aria-busy", "false");
+  });

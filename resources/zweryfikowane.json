@@ -1,0 +1,476 @@
+{
+  "source": "1883-1925 listy Reymonta z edycji zbiorowych 2.pdf",
+  "title_patterns": [
+    "\\bBolesław\\w*\\s+Śmiał\\w*\\b",
+    "\\bzmarzłego\\s+śniegu\\s+pod\\s+płozami\\b",
+    "\\bKomedi[aię]\\s+ludzk\\w*\\b",
+    "\\bPolsk\\w*\\s+literatur\\w*\\s+współczesn\\w*\\b",
+    "\\bZeyer\\w*\\b",
+    "\\bKurier\\w*\\s+Parysk\\w*\\b",
+    "\\bWiadomości\\w*\\s+Literack\\w*\\b",
+    "\\bLew u siebie w jaskini\\b",
+    "\\bKurier\\w*\\s+Warszawsk\\w*\\b",
+    "\\bWarszawsk\\w*\\s+Ira[- ]Pa[iï]ne\\b",
+    "\\bRyzykown\\w+\\s+propozycj\\w*\\b",
+    "\\bKomediant\\w+\\b",
+    "\\bKrzyżak\\w*\\b",
+    "\\bNa jasnym brzegu\\b",
+    "\\bKsiędz\\w*\\s+Piotr\\w*\\b",
+    "\\bRzeźbiarz\\w*\\s+Merten\\w*\\b",
+    "\\bSłow\\w*\\s+Polsk\\w*\\b",
+    "\\bWyzwoleni\\w*\\b",
+    "\\bLill[ęae]\\s+Wened\\w*\\b",
+    "\\bżywot\\w*\\s+świętych\\b",
+    "\\bCezarow\\w*\\s+komentarz\\w*\\b",
+    "\\bRobinson\\w*\\b",
+    "\\bWalter\\w*\\s+Scott\\w*\\b",
+    "\\bOd romantyków do Kasprowicza\\b",
+    "\\b(?:L['’]Ensorcel[ée]e|Zaczarowan\\w*)\\b",
+    "\\bChłop(?:i|ów|om|ami|ach)\\b",
+    "\\bTimes(?:ie)?\\b",
+    "\\bKurier\\w*\\s+Poznańsk\\w*\\b",
+    "\\bHamlet\\w*\\b"
+  ],
+  "evidence": [
+    {
+      "title": "Utwór cytowany jako „Świat zmarzłego śniegu pod płozami…”",
+      "author": "Antoni Lange",
+      "status": "Cytat — zakres lektury nieustalony",
+      "quote": "„Świat zmarzłego śniegu pod płozami\nMiłość jest naga, jak śmierć —”\nA. Lange",
+      "location": "List nr 4 do Antoniny Szczygielskiej, początek 1894 według nagłówka",
+      "printed": 617,
+      "page": 65,
+      "note": "Nagłówek listu znajduje się na stronie PDF 64. W liście podano podpis cytatu, bez tytułu utworu."
+    },
+    {
+      "title": "Bolesław Śmiały",
+      "author": "Stanisław Wyspiański",
+      "status": "Lektura streszczeń prasowych",
+      "quote": "Z tego co Pani mówi o Bolesławie i z tych streszczeń dzienników wyraźnie widać, że to rzecz potężna! Marzę, iż może zobaczę go w Krakowie w początkach lipca.",
+      "location": "List nr 12 do Marii z Guentherów Maciejowskiej, 15 V 1903",
+      "printed": 284,
+      "page": 633,
+      "note": "Tytuł wskazuje przypis 2 (PDF 634). List opiera się na streszczeniach i relacji adresatki."
+    },
+    {
+      "title": "Komedia ludzka (wybór ośmiotomowy)",
+      "author": "Honoré de Balzac",
+      "status": "Lektura według przypisu edytorskiego",
+      "quote": "Reymont rozczytywał się w twórczości Balzaka korzystając z ośmiotomowego wyboru dzieł, który ukazał się w Bibliotece Najcelniejszych Utworów Literatury Europejskiej (nr 2) pt. Komedia ludzka, Warszawa 1880—1884, wyd. F. S. Lewentala.",
+      "location": "Przypis 8 do listu nr 23 do Franciszka Rejmenta, 17 XI 1895",
+      "printed": 73,
+      "page": 92,
+      "note": "Adnotacja edytorska. W liście Balzac pojawia się na s. druk. 70 (PDF 91). Przypis nie podaje, które utwory Reymont przeczytał w całości."
+    },
+    {
+      "title": "Utwory Juliusa Zeyera (bez tytułów)",
+      "author": "Julius Zeyer",
+      "status": "Potwierdzona lektura — tytuły nieustalone",
+      "quote": "Chciałbym jeszcze tylko dodać, że niezmiernie żałuję, iż nie znam czeskiego, ale pragnę to naprawić i nauczę się waszego języka, w którym się gorąco rozkochałem po przeczytaniu Zeyera, którego przełożył na polski pan Miriam, wielki znawca i wielbiciel waszej literatury...",
+      "location": "List do Bořivoja Prušíka, początek 1900 według przypisu",
+      "printed": null,
+      "page": 354,
+      "note": "Przypis 2 wskazuje Z. Przesmyckiego jako tłumacza. Tytuły wymagają sprawdzenia."
+    },
+    {
+      "title": "Hamlet",
+      "author": "William Shakespeare",
+      "status": "Cytat — zakres lektury nieustalony",
+      "quote": "„Żebyś była czystsza jak śnieg, nie ujdziesz potwarzy” — powiada Hamlet.",
+      "location": "List do Wandy ze Starzeńskich Szczukowej",
+      "printed": 596,
+      "page": 379,
+      "note": "Drugie użycie wypowiedzi Hamleta, po wzmiance na s. PDF 55."
+    },
+    {
+      "title": "Utwory Victora Hugo (bez tytułów)",
+      "author": "Victor Hugo",
+      "status": "Wzmianka o lekturach — tytuły nieustalone",
+      "quote": "Reminiscencje z lektur V. Hugo: zob. list do Noireta, seniora.",
+      "location": "Przypis 3 do listu nr 2 do Antoniny Szczygielskiej, 14 IX 1893",
+      "printed": 615,
+      "page": 55,
+      "note": "Adnotacja edytorska. W liście na s. druk. 614 pojawia się sformułowanie „Msza czerwona”."
+    },
+    {
+      "title": "Artykuł o Chłopach",
+      "author": "Jan Lorentowicz",
+      "status": "Szczegółowa ocena artykułu",
+      "quote": "Przyjemność miałem podwójną: osobistą i czysto literacką, bo artykuł jest wprost świetny: szczególniej w pierwszej części, bardzo szeroki, bardzo jędrny i językowo pierwszorzędny.",
+      "location": "List nr 55 do Jana Lorentowicza, 10 V 1904",
+      "printed": 248,
+      "page": 659,
+      "note": "Przypis 1 na następnej stronie (PDF 660): „Kurier Codzienny”, 1904, nr 80, 93 i 99. Określenie opisowe podane w przypisie."
+    },
+    {
+      "title": "Polska literatura współczesna",
+      "author": "Antoni Potocki",
+      "status": "Szczegółowa ocena utworu",
+      "quote": "Czytał Pan jego Literaturę? Z dziesiątek kartek świetnych, ale całość gorzej niźli podła, bo blagierska i zrobiona na pytel, a miejscami skandalicznie nieuczciwa.",
+      "location": "List nr 23 do Kazimierza Woźnickiego, 15 IX 1912",
+      "printed": 761,
+      "page": 1129,
+      "note": "Przypis 4 na s. PDF 1130 identyfikuje tytuł: cz. 1–2, Warszawa 1911–1912."
+    },
+    {
+      "title": "Kurier Paryski",
+      "author": null,
+      "status": "Wzmianka o konkretnej notatce prasowej",
+      "quote": "Zali prawda, co Gąsior pisał w „Kurierze” o Strzemboszu? Tak szukał bogatej, pięknej i świetnej — czyżby jego wybrana była realizacją tego wszystkiego?",
+      "location": "List nr 23 do Kazimierza Woźnickiego, 15 IX 1912",
+      "printed": 761,
+      "page": 1129,
+      "note": "Przypis 3 na s. PDF 1130 identyfikuje pismo, autora notatki (Gąsiorowski) i jej temat (zaręczyny Strzembosza)."
+    },
+    {
+      "title": "Chłopi (przekład niemiecki)",
+      "author": "Władysław Stanisław Reymont",
+      "status": "Otrzymanie i ocena własnego utworu",
+      "quote": "Tegoż dnia co i Pańskie wycinki, przysłano mi nareszcie Chłopów po niemiecku. Wydanie bardzo piękne, oprawne i tłumaczenie wprost znakomite.",
+      "location": "List nr 23 do Kazimierza Woźnickiego, 15 IX 1912",
+      "printed": 761,
+      "page": 1129,
+      "note": "Identyfikacja wydania w przypisie 2 (PDF 1130). Autor listu ocenia tłumaczenie, bez podania zakresu odczytu."
+    },
+    {
+      "title": "Wiadomości Literackie (nr poświęcony Reymontowi)",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Bardzo, bardzo serdecznie dziękuję Panu za Nr „Wiadomości” mnie poświęcony. Wypadł doskonale i głęboko mnie wzruszył.",
+      "location": "List nr 3 do Mieczysława Grydzewskiego, 23 II 1925",
+      "printed": 108,
+      "page": 1593,
+      "note": "W liście omawiane są poszczególne teksty. PDF 1592 wskazuje numer 7 z 1925 r. jako miejsce druku artykułu Makuszyńskiego."
+    },
+    {
+      "title": "Artykuł o Reymoncie (bez tytułu w liście)",
+      "author": "Jan Nepomucen Miller",
+      "status": "Szczegółowa ocena artykułu",
+      "quote": "Artykuł p. Millera jest świetny i zdumiał mnie swoją szerokością koncepcji, zwłaszcza że nie byłem przyzwyczajony do takiego traktowania.",
+      "location": "List nr 3 do Mieczysława Grydzewskiego, 23 II 1925",
+      "printed": 108,
+      "page": 1593,
+      "note": "Przypis na PDF 1594 podaje tytuł innego tekstu Millera z 1924 r. Tytuł omawianego artykułu wymaga sprawdzenia."
+    },
+    {
+      "title": "Artykuł o Reymoncie (bez tytułu w liście)",
+      "author": "Leon Pomirowski",
+      "status": "Szczegółowa ocena artykułu",
+      "quote": "Kto jest p. Pomirowski? Artykuł jego zainteresował mnie bardzo, ciekawa umysłowość i wielka zdolność konstruktywna.",
+      "location": "List nr 3 do Mieczysława Grydzewskiego, 23 II 1925",
+      "printed": 108,
+      "page": 1593,
+      "note": "Imię autora podaje przypis na PDF 1594."
+    },
+    {
+      "title": "Lew u siebie w jaskini",
+      "author": "Kornel Makuszyński",
+      "status": "Szczegółowa ocena artykułu",
+      "quote": "Kornel w swoim artykule dał tyle serca, uczucia poczciwości, że wzruszył mnie do łez.",
+      "location": "List nr 3 do Mieczysława Grydzewskiego, 23 II 1925",
+      "printed": 108,
+      "page": 1593,
+      "note": "Tytuł wskazuje przypis 2 (PDF 1594). „Wiadomości Literackie”, 1925, nr 7 według przypisu na PDF 1592."
+    },
+    {
+      "title": "Artykuł o Buncie (bez tytułu w liście)",
+      "author": "Emil Breiter",
+      "status": "Szczegółowa ocena artykułu",
+      "quote": "P. Breiter bardzo nieściśle wnioskuje; bolał go Bunt, ale przypisuje mi sprawy i zamierzenia, o jakich nie myślałem.",
+      "location": "List nr 3 do Mieczysława Grydzewskiego, 23 II 1925",
+      "printed": 108,
+      "page": 1593,
+      "note": "Breiter jest tu czytelnikiem Buntu, a Reymont odnosi się do jego recenzji."
+    },
+    {
+      "title": "Warszawski Ira-Paine",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Rzeczą jest zwykłą u mnie, że czytam co do joty szpalty „Kuriera”, i tą razą czytając także, zauważyłem ten lakoniczny tytuł jednej z wiadomości: Warszawski Ira-Paine, a którą Ci prawie dosłownie powtarzam",
+      "location": "List nr 1 do Franciszka Rejmenta, 20 X 1883",
+      "printed": null,
+      "page": 1,
+      "note": "Reymont przytacza treść wiadomości. Przypis 3 na s. druk. 23 (PDF 2) wskazuje „Kurier Warszawski”, 1883, nr 252a, s. 2."
+    },
+    {
+      "title": "Kurier Warszawski",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Rzeczą jest zwykłą u mnie, że czytam co do joty szpalty „Kuriera”",
+      "location": "List nr 1 do Franciszka Rejmenta, 20 X 1883",
+      "printed": null,
+      "page": 1,
+      "note": "Pismo rozwinięte w tym samym liście. Osobno ujęto nazwane teksty z pisma."
+    },
+    {
+      "title": "Ryzykowna propozycja",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Dosłowna odpowiedź z porannego wydania. Na stronie trzeciej, w drugiej szpalcie, co następuje: „Ryzykowna propozycja. Rozwiązującym łamigłówki szczególne czasem przychodzą pomysły…",
+      "location": "List nr 1 do Franciszka Rejmenta, 20 X 1883",
+      "printed": 22,
+      "page": 2,
+      "note": "Przypis 4 na s. druk. 23 (ta sama strona PDF) wskazuje „Kurier Warszawski”, nr 256a, s. 3. Reymont cytuje odpowiedź na własną propozycję."
+    },
+    {
+      "title": "List do Filipian (4,13)",
+      "author": "Paweł z Tarsu",
+      "status": "Cytat — zakres lektury nieustalony",
+      "quote": "Wszystko mogę — jeślim jest umocnion ufnością. (ad Philipinenses 4-13)",
+      "location": "List nr 2 do Antoniny Szczygielskiej, 14 IX 1893",
+      "printed": 612,
+      "page": 54,
+      "note": "Identyfikacja według przypisu 1 na s. druk. 615 (PDF 55)."
+    },
+    {
+      "title": "Drugi List do Koryntian (12,10)",
+      "author": "Paweł z Tarsu",
+      "status": "Cytat — zakres lektury nieustalony",
+      "quote": "Albowiem gdy miłuję, tedym jest potężny. (ad Corinthios 12-10)",
+      "location": "List nr 2 do Antoniny Szczygielskiej, 14 IX 1893",
+      "printed": 612,
+      "page": 54,
+      "note": "Identyfikacja według przypisu 1 na s. druk. 615 (PDF 55)."
+    },
+    {
+      "title": "Hamlet",
+      "author": "William Shakespeare",
+      "status": "Cytat — zakres lektury nieustalony",
+      "quote": "„Choćbyś była czystą jak łza — nie ujdziesz obmowy” mówi Hamlet do Ofelii — to prawda, że nikt jej nie ujdzie.",
+      "location": "List nr 2 do Antoniny Szczygielskiej, 14 IX 1893",
+      "printed": 614,
+      "page": 55,
+      "note": "Reymont przytacza wypowiedź postaci. Cytat mógł znać także z innego źródła."
+    },
+    {
+      "title": "Komediantka",
+      "author": "Władysław Stanisław Reymont",
+      "status": "Lektura własnego utworu",
+      "quote": "Panie! Czytam codziennie Komediantkę i codziennie nowe w niej odkrywam braki, zaczynam się wprost wstydzić za nią.",
+      "location": "List do Józefa Holewińskiego, 27 VIII 1895",
+      "printed": 132,
+      "page": 87,
+      "note": "Adresat w nagłówku na poprzedniej stronie pliku."
+    },
+    {
+      "title": "Na jasnym brzegu",
+      "author": "Henryk Sienkiewicz",
+      "status": "Szczegółowa ocena utworu",
+      "quote": "Wiecie, jak bardzo cenię Sienkiewicza, jakim wielbicielem jestem jego, ale z Wami się stanowczo nie zgodzę, żeby Na jasnym brzegu było arcydziełem nieporównanym. Jest to wspaniała rzecz jako kolor, jako plastyka, jako rysunek, jako subtelność nawet — ale nie widzę, żeby tam pod tą czarującą powierzchnią była jakaś głębia",
+      "location": "List nr 2 do Ferdynanda Hoesicka, 10 II 1897",
+      "printed": 121,
+      "page": 133,
+      "note": "Świadectwo pośrednie. Wypowiedź ocenia utwór bez wskazania zakresu lektury."
+    },
+    {
+      "title": "Krzyżacy",
+      "author": "Henryk Sienkiewicz",
+      "status": "Potwierdzony fragment",
+      "quote": "O Krzyżakach nie mogę nic mówić, bo czytałem numer pierwszy, a ten wydał mi się wspaniałym.",
+      "location": "List nr 2 do Ferdynanda Hoesicka, 10 II 1897",
+      "printed": 121,
+      "page": 133,
+      "note": "Reymont wprost wskazuje pierwszy odcinek."
+    },
+    {
+      "title": "Ksiądz Piotr",
+      "author": "Kazimierz Przerwa-Tetmajer",
+      "status": "Potwierdzona lektura",
+      "quote": "Dość mi było przeczytać jego Księdza Piotra i Rzeźbiarza Mertena, aby poznać, że o ile on jest lirykiem prawie nieporównanym, o tyle prozaikiem nie będzie nigdy groźnym.",
+      "location": "List nr 2 do Ferdynanda Hoesicka, 10 II 1897",
+      "printed": 121,
+      "page": 133,
+      "note": "Dwa tytuły wymienione w jednym zdaniu. Autor wskazany wcześniej jako „Kazio Tet...”."
+    },
+    {
+      "title": "Rzeźbiarz Merten",
+      "author": "Kazimierz Przerwa-Tetmajer",
+      "status": "Potwierdzona lektura",
+      "quote": "Dość mi było przeczytać jego Księdza Piotra i Rzeźbiarza Mertena, aby poznać, że o ile on jest lirykiem prawie nieporównanym, o tyle prozaikiem nie będzie nigdy groźnym.",
+      "location": "List nr 2 do Ferdynanda Hoesicka, 10 II 1897",
+      "printed": 121,
+      "page": 133,
+      "note": "Dwa tytuły wymienione w jednym zdaniu. Autor wskazany wcześniej jako „Kazio Tet...”."
+    },
+    {
+      "title": "Kurier Warszawski",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Raz na tydzień jeżdżę do Rygi, która jest ode mnie o 2 godz. drogi i tam w bibliotece korporacji studenckiej obczytuję się pismami, a „Kurier Warszawski” czytam w Kurhausie […]",
+      "location": "List nr 26 do Jana Lorentowicza, 29 VII 1898",
+      "printed": 228,
+      "page": 253,
+      "note": null
+    },
+    {
+      "title": "Kurier (tytuł skrócony)",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Czytałem w ogłoszeniach „Kuriera”, że aptekę chcą sprzedać! za dziewięć tysięcy.",
+      "location": "List nr 27 do Katarzyny Jakimowiczowej, 19 IX 1902",
+      "printed": 205,
+      "page": 573,
+      "note": "Pełny tytuł wymaga sprawdzenia."
+    },
+    {
+      "title": "Słowo Polskie",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Dzisiaj w „Słowie Polskim” czytałem o ciężkiej chorobie Wyspiańskiego, że zwołano konsylium, co w tym jest?",
+      "location": "Dopisek z 14 X 1902",
+      "printed": 269,
+      "page": 583,
+      "note": "Źródło podaje treść wiadomości, bez tytułu artykułu."
+    },
+    {
+      "title": "Wyzwolenie",
+      "author": "Stanisław Wyspiański",
+      "status": "Potwierdzona lektura",
+      "quote": "Wyzwolenie czytałem. Pani wie, jak bardzo cenię Wyspiańskiego, ale rzecz ta ostatnia jest niższą od niego, bo jest przegrywką i jego własnych motywów — i cudzych także.",
+      "location": "List do Marii Maciejowskiej, stempel 21 II 1903",
+      "printed": 276,
+      "page": 607,
+      "note": null
+    },
+    {
+      "title": "Lilla Weneda",
+      "author": "Juliusz Słowacki",
+      "status": "Potwierdzona lektura",
+      "quote": "Mogłem mieć lat sześć najwięcej: starszy brat przyjechał na wakacje i przywiózł Lillę Wenedę. Zajrzałem do niej wieczorem i trafiłem na scenę Derwida […]. To mnie tak olśniło, że książkę zabrałem tajnie i poszedłem z nią spać, a w nocy wstałem po cichu. Noc była widna, księżycowa: wysunąłem się przez okno do ogrodu i tam, przy świetle księżycowym, przeczytałem ją jednym tchem, przeczytałem i wprost oszalałem.",
+      "location": "List do Antoniego Wodzińskiego, 15 IV 1903",
+      "printed": 729,
+      "page": 614,
+      "note": "Przypis 10 na s. druk. 734 (PDF 617) potwierdza tytuł i autora."
+    },
+    {
+      "title": "Żywoty świętych",
+      "author": "Piotr Skarga",
+      "status": "Potwierdzona lektura",
+      "quote": "Rozczytywałem się w żywotach świętych Skargi, które umiałem prawie na pamięć",
+      "location": "List do Antoniego Wodzińskiego, 15 IV 1903",
+      "printed": 730,
+      "page": 615,
+      "note": null
+    },
+    {
+      "title": "Komentarze Cezara (określenie ze źródła)",
+      "author": "Gajusz Juliusz Cezar",
+      "status": "Potwierdzona lektura",
+      "quote": "Zacząłem pisać pierwszy wiersz na cześć ukochanej, a że w tym czasie czytywałem różne wojenne historie i wyprawy z siostrami, zacząłem je opisywać na wzór Cezarowych komentarzy, które miałem w tłumaczeniu i w których się zaczytywałem.",
+      "location": "List do Antoniego Wodzińskiego, 15 IV 1903",
+      "printed": 730,
+      "page": 615,
+      "note": "Brak pewnej identyfikacji konkretnego wydania i zakresu."
+    },
+    {
+      "title": "Robinson (tak w liście)",
+      "author": null,
+      "status": "Wzmianka — otrzymał książkę",
+      "quote": "Pamiętam dobrze, dostałem Robinsona, dostałem Waltera Scotta, i znowu zwariowałem, ale w inny sposób.",
+      "location": "List do Antoniego Wodzińskiego, 15 IV 1903",
+      "printed": 730,
+      "page": 615,
+      "note": "Do ustalenia pełny tytuł i wydanie. List wspomina o otrzymaniu książki w kontekście lektur z dzieciństwa."
+    },
+    {
+      "title": "Utwór Waltera Scotta (bez tytułu)",
+      "author": "Walter Scott",
+      "status": "Wzmianka — otrzymał książkę",
+      "quote": "Pamiętam dobrze, dostałem Robinsona, dostałem Waltera Scotta, i znowu zwariowałem, ale w inny sposób.",
+      "location": "List do Antoniego Wodzińskiego, 15 IV 1903",
+      "printed": 730,
+      "page": 615,
+      "note": "W tym miejscu nie podano tytułu."
+    },
+    {
+      "title": "Od romantyków do Kasprowicza",
+      "author": "Zygmunt Wasilewski",
+      "status": "Potwierdzona lektura w toku",
+      "quote": "Dziękuję za „Słowo”, a Ciebie całuję za książkę. Połykam o Kasprowiczu wolno, by się dłużej napawać i podziwiać Twoje wmyślenie i wczucie.",
+      "location": "List nr 7 do Zygmunta Wasilewskiego, 22 XI 1906",
+      "printed": 714,
+      "page": 745,
+      "note": "Przypis 3 na kolejnej stronie PDF identyfikuje tytuł i wydanie: Lwów 1907."
+    },
+    {
+      "title": "L’Ensorcelée (Zaczarowana)",
+      "author": "Jules Barbey d’Aurevilly",
+      "status": "Potwierdzony fragment przekładu",
+      "quote": "Przeczytałem teraz początek. Wierzcie mi, że moja rola niewielka, bo tłumaczycie doskonale, że bardzo nie widzę potrzeby nic poprawić, a tylko przerabiać.",
+      "location": "List nr 11 do Kazimierza Woźnickiego, 20 IX 1910",
+      "printed": null,
+      "page": 1005,
+      "note": "Przypis 3 na tej stronie identyfikuje powieść oraz przekład Kazimierza Woźnickiego."
+    },
+    {
+      "title": "L’Ensorcelée (Zaczarowana)",
+      "author": "Jules Barbey d’Aurevilly",
+      "status": "Potwierdzona lektura rękopisu przekładu",
+      "quote": "Przyznaję się szczerze, iż przeczytawszy cały rękopis, uląkłem się pracy. Tłumaczona tak dosłownie, tak ściśle, że łatwiej tłumaczyć na nowo i od razu na zwykłą, literacką polszczyznę, niźli przerabiać.",
+      "location": "List nr 32 do Kazimierza Woźnickiego, 17 VII 1914",
+      "printed": 769,
+      "page": 1214,
+      "note": "Identyfikacja przekładu według przypisu 3 do listu nr 11 (PDF 1005)."
+    },
+    {
+      "title": "Chłopi (przekład francuski)",
+      "author": "Władysław Stanisław Reymont",
+      "status": "Fragment przekładu własnego utworu",
+      "quote": "Zwracam rękopis Chłopów, przeczytałem uważnie i o ile wystarcza moja znajomość francuszczyzny, przekład Pański jest bardzo wierny",
+      "location": "List nr 3 do Francka Louisa Schoella, 1 VII 1919",
+      "printed": 516,
+      "page": 1293,
+      "note": "Przypis 1 określa zakres jako fragment przekładu Jesieni i Zimy."
+    },
+    {
+      "title": "Times",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "W „Timesie” czytałem.",
+      "location": "List nr 4 do Francka Louisa Schoella, 17 VII 1919",
+      "printed": 517,
+      "page": 1302,
+      "note": "Tytuł pisma w formie wskazanej w liście."
+    },
+    {
+      "title": "Wstęp o Ameryce (określenie ze źródła)",
+      "author": "Zdzisław Dębicki",
+      "status": "Potwierdzony fragment",
+      "quote": "Czytałem Twój wstęp o Ameryce. Świetny! Znalazłeś doskonały punkt wyjścia",
+      "location": "List nr 24 do Zdzisława Dębickiego, 29 VIII 1920",
+      "printed": 59,
+      "page": 1357,
+      "note": "Brak pełnego tytułu w przytoczonym fragmencie."
+    },
+    {
+      "title": "Kurier Poznański",
+      "author": null,
+      "status": "Potwierdzona lektura prasowa",
+      "quote": "Przed kilku dniami przeczytałem w „Kurierze Poznańskim” notatkę, jakoby Zawodowy Związek Literatów Polskich, filia poznańska, na ostatnim posiedzeniu wybrał mnie swoim prezesem.",
+      "location": "List do Bolesława Leonarda Marchlewskiego, 5 V 1921",
+      "printed": null,
+      "page": 1381,
+      "note": "Tytuł notatki nie został podany."
+    },
+    {
+      "title": "Wspomnienia z lat 1918–1919 (zeszyt)",
+      "author": "Seweryna Sapieżanka",
+      "status": "Potwierdzona lektura rękopisu",
+      "quote": "Załączam przy niniejszym zeszyt wspomnień i bardzo będę rad osobiście złożyć relację z ich przeczytania. Na razie tyle jeno powiem, iż pochłonąłem je z ciekawością prawdziwą",
+      "location": "List nr 1 do Seweryny Sapieżanki, 16 V 1922",
+      "printed": null,
+      "page": 1414,
+      "note": "Tytuł opisowy. Przypis 1 wskazuje autorkę, lata i okoliczności powstania zeszytu."
+    },
+    {
+      "title": "Chłopi (przekład francuski)",
+      "author": "Władysław Stanisław Reymont",
+      "status": "Tom II przekładu własnego utworu",
+      "quote": "Parę dni temu otrzymałem z Paryża od Payota IIⁱ tom Chłopów po francusku. Naturalnie przeczytałem go jednym tchem, wspaniały, z całego serca dziękuję za tłumaczenie.",
+      "location": "List nr 13 do Francka Louisa Schoella, 20 XI 1925",
+      "printed": 528,
+      "page": 1695,
+      "note": "Zapis „IIⁱ” według skanu. Świadectwo dotyczy drugiego tomu."
+    }
+  ]
+}

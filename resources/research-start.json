@@ -1,0 +1,35 @@
+[
+  {
+    "id": "lilla-weneda-1924",
+    "title": "Lilla Weneda",
+    "author": "Juliusz Słowacki",
+    "quote": "Przy świetle księżyca zacząłem czytać i przeczytałem całą książkę.",
+    "source": "Gazeta Bydgoska, „Reymont o sobie”, nr 280, 2 grudnia 1924",
+    "location": "Strona 3, kolumna z tekstem „Reymont o sobie”",
+    "url": "https://jbc.bj.uj.edu.pl/Content/1000493/NDIGCZAS102892_1924_280.pdf#page=3",
+    "note": "Tekst podaje tytuł kilka zdań wcześniej. Relacja prasowa z epoki potwierdza całą lekturę. Podany w niej wiek różni się od wieku w liście do Wodzińskiego.",
+    "status": "verified"
+  },
+  {
+    "id": "wyzwolenie-podstawka",
+    "title": "Wyzwolenie",
+    "author": "Stanisław Wyspiański",
+    "quote": "Wyzwolenie czytałem. Pani wie, jak bardzo cenię Wyspiańskiego",
+    "source": "Anna Podstawka, „Reymont i magia teatru”",
+    "location": "Strona drukowana 92, strona PDF 14, cytat z listu i przypis 54",
+    "url": "https://dspace.uni.lodz.pl/bitstream/handle/11089/57857/79-96_Podstawka.pdf?isAllowed=y&sequence=1#page=14",
+    "note": "Opracowanie przytacza list do Marii Maciejowskiej. Ten sam list jest w głównym PDF na stronie 607.",
+    "status": "verified"
+  },
+  {
+    "id": "zywoty-bukowski",
+    "title": "Żywoty świętych",
+    "author": "Piotr Skarga",
+    "quote": "Rozczytywałem się w żywotach świętych Skargi, które umiałem prawie napamięć",
+    "source": "Kazimierz Bukowski, „Władysław St. Reymont. Próba charakterystyki”, rozdział I",
+    "location": "Strona drukowana 5, przytoczenie autobiografii z listu do Antoniego Wodzińskiego",
+    "url": "https://pl.wikisource.org/wiki/W%C5%82adys%C5%82aw_St._Reymont._Pr%C3%B3ba_charakterystyki/I",
+    "note": "Cyfrowa transkrypcja cytatu z tego samego listu, który znajduje się w głównym PDF. Zakres poszczególnych żywotów pozostaje nieustalony.",
+    "status": "verified"
+  }
+]
