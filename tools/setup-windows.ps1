@@ -25,7 +25,14 @@ $stageRuntime = Join-Path $stagingPath 'runtime'
 function Get-CheckedFile {
     param([string]$Address, [string]$Destination, [string]$Sha256)
     Invoke-WebRequest -UseBasicParsing -Uri $Address -OutFile $Destination
-    $actual = (Get-FileHash -LiteralPath $Destination -Algorithm SHA256).Hash
+    $stream = [IO.File]::OpenRead($Destination)
+    $hash = [Security.Cryptography.SHA256]::Create()
+    try {
+        $actual = [BitConverter]::ToString($hash.ComputeHash($stream)).Replace('-', '')
+    } finally {
+        $hash.Dispose()
+        $stream.Dispose()
+    }
     if ($actual -ne $Sha256) {
         throw "Pobrany plik nie przeszedl kontroli SHA-256: $([IO.Path]::GetFileName($Destination))."
     }
@@ -42,7 +49,8 @@ try {
     Write-Host '[1/4] Pobieranie prywatnego srodowiska Python 3.13 x64...'
     $pythonSource = 'https://www.python.org/ftp/python/3.13.17/python-3.13.17-embed-amd64.zip'
     Get-CheckedFile $pythonSource $pythonZip '9E35319BFFEDAB8B36AD44D8F377CB4F1733BCEC257A0B6D04D94F01486DDB38'
-    Expand-Archive -LiteralPath $pythonZip -DestinationPath $stageRuntime
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    [IO.Compression.ZipFile]::ExtractToDirectory($pythonZip, $stageRuntime)
     New-Item -ItemType Directory -Path $packages,$modelDir -Force | Out-Null
     Set-Content -LiteralPath (Join-Path $stageRuntime 'python313._pth') -Encoding Ascii -Value @(
         'python313.zip', '.', 'Lib/site-packages', '..'

@@ -8,12 +8,12 @@ powershell.exe -NoProfile -ExecutionPolicy Bypass -File "%~dp0tools\setup-window
 if errorlevel 1 goto failed
 
 :portable
-".runtime\python.exe" app.py --open %*
+".runtime\python.exe" -X utf8 app.py --open %*
 if errorlevel 1 goto failed
 exit /b 0
 
 :developer
-".venv\Scripts\python.exe" app.py --open %*
+".venv\Scripts\python.exe" -X utf8 app.py --open %*
 if errorlevel 1 goto failed
 exit /b 0
 

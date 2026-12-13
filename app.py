@@ -349,7 +349,7 @@ class Workspace:
 
     def execute(self, args, name=None):
         environment = {**os.environ, "PYTHONIOENCODING": "utf-8"}
-        command = [sys.executable, "-u", str(ROOT / "main.py"), *map(str, args)]
+        command = [sys.executable, "-X", "utf8", "-u", str(ROOT / "main.py"), *map(str, args)]
         with subprocess.Popen(
             command, cwd=self.path, env=environment, stdout=subprocess.PIPE,
             stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace",
