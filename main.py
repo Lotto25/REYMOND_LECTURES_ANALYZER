@@ -8,11 +8,14 @@ import os
 import re
 import sqlite3
 from concurrent.futures import ProcessPoolExecutor
+from contextlib import nullcontext
 from pathlib import Path
 
 import pymupdf
 from PIL import Image, ImageOps
 from tesserocr import PSM, PyTessBaseAPI
+
+from evidence import EvidenceRanker
 
 
 READING = re.compile(
@@ -330,10 +333,16 @@ def export(args):
     if review.get("title_patterns"):
         titles = "|".join(f"(?:{pattern})" for pattern in review["title_patterns"])
         patterns.append(("Wariant tytułu", re.compile(titles, re.IGNORECASE)))
-    candidates = list(matches(source, pages, patterns, author=args.author))
+    title_subject = "" if args.known_titles_only else args.author
+    candidates = list(matches(source, pages, patterns, author=title_subject))
+    if args.author:
+        document = pymupdf.open(source) if source.is_file() else nullcontext(None)
+        with document as pdf:
+            ranker = EvidenceRanker(pdf, pages, args.author)
+            candidates = [(*row, *ranker.assess(row)) for row in candidates]
     priority = {"Możliwy tytuł · nazwisko w pobliżu": 0, "Możliwy tytuł": 1,
                 "Sygnał lektury": 2, "Wariant tytułu": 3}
-    candidates.sort(key=lambda row: (priority.get(row[1], 4), row[0]))
+    candidates.sort(key=lambda row: (-(row[7] if args.author else 0), priority.get(row[1], 4), row[0]))
     coverage = []
     for number in range(1, total + 1):
         ocr, embedded, confidence, error, alternate, alternate_confidence = recorded.get(
@@ -398,6 +407,7 @@ def main():
     report.add_argument("--reviewed", type=Path, default=Path("resources/zweryfikowane.json"))
     report.add_argument("--output", type=Path, default=Path("output/raport.json"))
     report.add_argument("--author", default="", help="Nazwisko badanego autora do wyróżnienia dopasowań")
+    report.add_argument("--known-titles-only", action="store_true", help="Użyj zapisanych wariantów tytułów bez nowych propozycji")
     report.set_defaults(run=export)
     view = commands.add_parser("show", help="Odczyt wskazanej strony i jej sąsiadów")
     view.add_argument("number", type=int)

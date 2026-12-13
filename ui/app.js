@@ -152,7 +152,7 @@ function pdfView() {
     ${metric("Strony z drugim OCR", number.format(control), "file")}
   </div>
   ${results()}
-  <p class="result-note">${icon("info")}Automatyczny trop wymaga sprawdzenia cytatu i ustalenia, kto czytał. Ocena OCR opisuje odczyt strony.</p>`];
+  <p class="result-note">${icon("info")}Procent siły dowodu pomaga ustalić kolejność sprawdzania tropów. Ocena OCR dotyczy odczytu strony.</p>`];
 }
 
 function webTargets(query) {
@@ -226,6 +226,13 @@ const titleCell = (value, index) => `<button type="button" class="title-button" 
 const pageCell = (record) => `<span class="page-num">${record.page}</span>
   ${record.printed ? `<span class="meta">druk ${record.printed}</span>` : ""}`;
 
+function strengthLabel(score) {
+  if (score >= 85) return "Mocny trop";
+  if (score >= 70) return "Prawdopodobny trop";
+  if (score >= 50) return "Wymaga ustalenia";
+  return "Słaby trop";
+}
+
 function tableData() {
   if (activeTable() === "evidence") return {
     rows: state.pdf.evidence.map(([title, author, status, quote, location, printed, page, , note]) => (
@@ -240,9 +247,12 @@ function tableData() {
     ],
   };
   if (activeTable() === "candidates") return {
-    rows: state.pdf.candidates.map(([page, status, layer, term, quote, , score]) => ({ page, status, layer, term, quote, score })),
+    rows: state.pdf.candidates.map(([page, status, layer, term, quote, , score, strength, reason]) =>
+      ({ page, status, layer, term, quote, score, strength, reason })),
     columns: [
       ["term", "Dopasowanie", (row, index) => titleCell(row.term, index), "title-col"],
+      ["strength", "Siła dowodu", (row) => row.strength == null ? "—" :
+        badge(`${row.strength}% · ${strengthLabel(row.strength)}`, row.strength >= 85 ? "verified" : "candidate"), "status-col"],
       ["quote", "Kontekst", (row) => quoteCell(row.quote), "quote-col"],
       ["status", "Typ", (row) => badge(row.status, "candidate"), "status-col"],
       ["layer", "Odczyt", (row) => textCell(row.layer)],
@@ -301,6 +311,7 @@ function renderTable() {
 
 function searchableValues(row, key) {
   if (key === "page") return [row.page, row.printed];
+  if (key === "strength" && row.strength != null) return [row.strength, strengthLabel(row.strength)];
   if (key === "source") return [row.source, row.location, row.url];
   return [row[key]];
 }
@@ -484,6 +495,7 @@ function showDetails(index) {
   }
   const title = row.title || row.term || `Strona PDF ${row.page}`;
   popup(title, `<div>${badge(row.status, pdfStatus(row.status))}</div>
+    ${row.strength != null ? `<p><strong>${html(`${row.strength}% · ${strengthLabel(row.strength)}`)}</strong> ${html(row.reason)}</p>` : ""}
     ${row.quote ? `<blockquote>${html(row.quote)}</blockquote>` : ""}
     ${row.location ? `<p><strong>${html(row.location)}</strong></p>` : ""}
     <p class="meta">PDF ${row.page}${row.printed ? ` · strona drukowana ${row.printed}` : ""}${row.layer

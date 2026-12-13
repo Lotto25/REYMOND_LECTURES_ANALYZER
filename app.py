@@ -122,6 +122,12 @@ class Source:
     def index(self):
         return self.output / "strony.sqlite"
 
+    def report_options(self, author):
+        options = ["--author", author]
+        if self.id == "pdf":
+            options.append("--known-titles-only")
+        return options
+
 class Library:
     def __init__(self, path):
         self.path = path
@@ -373,12 +379,12 @@ class Workspace:
             staging = Path(temp)
             index = staging / source.index.name if mode == "full" else source.index
             staged_report = staging / source.report.name
-            analysis_subject = [] if source.id == "pdf" else ["--author", self.author]
             steps = [
                 ("1/3 · OCR stron PDF", ["index", source.file, "--index", index]),
                 ("2/3 · OCR kontrolny", ["retry", "--index", index]),
                 ("3/3 · Szukanie wzmianek i zapis tabeli",
-                 ["export", "--index", index, "--reviewed", source.manifest, "--output", staged_report, *analysis_subject]),
+                 ["export", "--index", index, "--reviewed", source.manifest, "--output", staged_report,
+                  *source.report_options(self.author)]),
             ]
             for label, args in steps:
                 with self.guard:
@@ -420,9 +426,8 @@ class Workspace:
                 staged_manifest = Path(temp) / source.manifest.name
                 staged_report = Path(temp) / source.report.name
                 write_json(staged_manifest, manifest)
-                analysis_subject = [] if source.id == "pdf" else ["--author", self.author]
                 self.execute(["export", "--index", source.index, "--reviewed", staged_manifest,
-                              "--output", staged_report, *analysis_subject])
+                              "--output", staged_report, *source.report_options(self.author)])
                 staged_manifest.replace(source.manifest)
                 staged_report.replace(source.report)
 
@@ -577,8 +582,9 @@ class Handler(BaseHTTPRequestHandler):
             elif path == "/download/tropy.csv":
                 source = workspace.source(source_id)
                 self.send_csv("tropy-reymonta.csv",
-                              ["Strona PDF", "Typ", "Odczyt", "Dopasowanie", "Kontekst", "Odsyłacz", "Ocena", "Źródło PDF", "Adres pobrania", "Badany autor"],
-                              ([*row, source.name, source.url, workspace.author]
+                              ["Strona PDF", "Typ", "Odczyt", "Dopasowanie", "Kontekst", "Odsyłacz", "Ocena OCR",
+                               "Siła dowodu (%)", "Uzasadnienie", "Źródło PDF", "Adres pobrania", "Badany autor"],
+                              ([*row[:7], *(row[7:9] + ["", ""])[:2], source.name, source.url, workspace.author]
                                for row in workspace.pdf_report(source)["candidates"]))
             elif path == "/download/pokrycie.csv":
                 self.send_csv("pokrycie-reymonta.csv",

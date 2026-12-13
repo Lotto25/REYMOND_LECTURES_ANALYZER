@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ROOT = Path("Lektury-Reymonta")
 COMMON_FILES = (
-    "app.py", "main.py", "research.py", "pdf_download.py", "requirements.txt", "README.md",
+    "app.py", "main.py", "research.py", "evidence.py", "pdf_download.py", "requirements.txt", "README.md",
     "tools/eksport.mjs", "tools/linki_excel.py",
     "resources/zweryfikowane.json", "resources/research-start.json",
     "ui/index.html", "ui/app.js", "ui/style.css",

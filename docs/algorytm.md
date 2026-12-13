@@ -14,6 +14,8 @@ Każdy profil skupia źródła dotyczące badanego autora. Po dodaniu PDF z dysk
 
 Kod zasad wyszukiwania i odczytu jest w [main.py](../main.py). Pełne polecenia odtworzenia tabeli są w [README](../README.md).
 
+**Siła dowodu** jest oceną reguł wyrażoną w procentach. Najwyższa ocena wymaga wyraźnej deklaracji lektury w pierwszej osobie, rozpoznawalnej nazwy lub autora i zgodności z tekstem głównym dokumentu rozpoznanego jako osobiste zapiski badanego autora. Reguły obniżają ocenę m.in. dla zaprzeczeń, cytowanych wypowiedzi i deklaracji bez potwierdzenia w tekście głównym. Skan bez warstwy tekstowej daje mniej danych o rozkładzie przypisów. Ocena pomaga kolejować kontrolę i nie jest pomiarem statystycznym. Status sprawdzonego cytatu nadaje się po weryfikacji strony. [Kod reguł oceny](../evidence.py)
+
 Panel może ukryć utwory badanego autora w sprawdzonych cytatach i wynikach internetowych na podstawie kolumny **Autor**. Filtr wpływa na widok i pobierany CSV.
 
 ## Gdzie sprawdzić, czy coś umyka
