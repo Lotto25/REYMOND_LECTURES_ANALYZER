@@ -25,6 +25,16 @@ Każdy profil skupia źródła dotyczące badanego autora. Po dodaniu PDF z dysk
 
 Weryfikacja transkrypcji i zakres lektury są osobnymi informacjami. Zestawienie pokazuje najwyżej sklasyfikowane świadectwo każdego autora. Szczegóły zawierają pełny wykaz i źródła.
 
+## Opcjonalna analiza PDF przez Gemini
+
+Po lokalnej analizie użytkownik może włączyć **Lokalnie + Gemini** dla wybranego źródła. Plan powstaje na komputerze. Każda strona z tekstem może trafić do Gemini, również gdy nie ma żadnego dopasowania reguł. Program preferuje tekst osadzony w PDF. Gdy zawiera on liczne błędne znaki lub ma poniżej 60% długości najlepszego OCR, wybiera odczyt OCR o wyższej ocenie.
+
+Jedno zapytanie zawiera najwyżej osiem stron i 24 000 znaków tekstu głównego. Bardzo długie strony są dzielone z zakładką 400 znaków. Program dodaje do 900 znaków z każdej strony sąsiedniej, nazwisko badanego i lokalną wskazówkę, czy dokument wygląda na jego zapiski. Zapytania do Gemini 3.1 Flash-Lite są wysyłane dopiero po zatwierdzeniu zakresu i zgody. Warunki dostępu i koszt opisano w [instrukcji](instrukcja-obslugi-reymont.html#gemini).
+
+Model proponuje autora, tytuł, zakres, uzasadnienie oraz dwa fragmenty z numerami stron. Program wymaga obecności cytatu o lekturze i wskazanych słów identyfikujących tekst na właściwych stronach. Porównuje znaki po uporządkowaniu odstępów i dzielenia wyrazów. Brak cytatu, nierozpoznany autor lub nieprawidłowa lokalizacja powodują odrzucenie wpisu. Identyfikacja z wiedzy modelu o tytule jest oznaczona osobno. Kontrola zgodności słów nie rozstrzyga, czy model poprawnie ustalił autora lub czytelnika. Wyniki pozostają do sprawdzenia.
+
+Po każdej odpowiedzi program zapisuje postęp lokalnie i łączy propozycje z istniejącymi wynikami, pomijając powtórzenia. Można wstrzymać analizę po bieżącej partii. Po błędzie lub limicie Google potrzebne jest ponowne polecenie użytkownika. Samo otwarcie programu, dodanie PDF, przejście do zapisanych wyników lub wznowienie OCR nie wysyła zapytania do Gemini.
+
 ## Kwerenda internetowa
 
 Przy automatycznej kwerendzie aplikacja wymaga autora tekstu, odsyłacza z wyników wyszukiwania i lokalizacji. Porównuje ciąg co najmniej czterech słów po normalizacji odstępów, wielkości liter, podziału wierszy i interpunkcji. Dla PDF sprawdza podaną stronę pliku oraz w razie potrzeby OCR tej strony. Dla HTML sprawdza treść strony. Niedostępny plik, błędny OCR lub dokument powyżej 48 MB może wymagać ręcznego dodania. Przed akceptacją sprawdź w oryginale miejsce cytatu, tożsamość mówiącego i kontekst. Automatycznie znaleziony fragment pojawi się w zestawieniu po zatwierdzeniu.

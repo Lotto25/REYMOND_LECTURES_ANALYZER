@@ -27,6 +27,7 @@ from uuid import uuid4
 
 import pymupdf
 
+import gemini
 import research
 from evidence import (REPORT_VERSION, PROBABLE, SCOPES, UNKNOWN_TITLE,
                       canonical_name, named_author, reviewed_scope, same_passage, words)
@@ -124,6 +125,10 @@ class Source:
     def index(self):
         return self.output / "strony.sqlite"
 
+    @property
+    def gemini_cache(self):
+        return self.output / "gemini.json"
+
     def report_options(self, author):
         return ["--author", author]
 
@@ -190,6 +195,7 @@ class Workspace:
         self.workbook = path / "outputs" / "reymont" / "lektury-reymonta.xlsx"
         self.guard = threading.RLock()
         self.checked_versions = set()
+        self.gemini_stops = {}
         self.jobs = {"research": {"status": "idle", "stage": "", "log": [], "revision": ""}}
 
     def sources(self):
@@ -310,6 +316,11 @@ class Workspace:
             data["evidence"] = evidence
             if data.get("version") != REPORT_VERSION:
                 data["candidates"] = []
+            cache = self.gemini_state(source)
+            added = gemini.merge(data, cache) if cache["enabled"] else 0
+            data["gemini"] = {"enabled": cache["enabled"], "done": len(cache["done"]),
+                              "total": cache["total"], "added": added, "rejected": cache["rejected"],
+                              "ready": source.index.is_file() and source.report.is_file() and source.file.is_file()}
             data["source"] = source.name
             data["source_url"] = source.url
             data["source_available"] = source.file.is_file()
@@ -408,7 +419,7 @@ class Workspace:
 
     def start_job(self, name, target, *args):
         with self.guard:
-            if self.jobs[name]["status"] == "running":
+            if self.jobs.get(name, {}).get("status") in {"queued", "running"}:
                 raise ValueError("To zadanie już trwa.")
             self.jobs[name] = {"status": "running", "stage": "Przygotowanie", "log": [],
                                "revision": uuid4().hex}
@@ -472,7 +483,100 @@ class Workspace:
                 if mode == "full":
                     index.replace(source.index)
                 staged_report.replace(source.report)
+                if source.gemini_cache.exists():
+                    # Invalidate results if the page text changed during OCR.
+                    try:
+                        digest, _, _ = gemini.plan(source, self.author)
+                    except ValueError:
+                        digest = ""
+                    if self.gemini_state(source).get("digest") != digest:
+                        write_json(source.gemini_cache, {})
         return "Analiza zakończona. Tabela została odświeżona."
+
+    def gemini_state(self, source, digest=None):
+        cache = read_json(source.gemini_cache) if source.gemini_cache.is_file() else {}
+        if (cache.get("version") != gemini.VERSION or cache.get("reader") != self.author
+                or cache.get("model") != gemini.MODEL or (digest and cache.get("digest") != digest)):
+            cache = {"version": gemini.VERSION, "reader": self.author, "model": gemini.MODEL,
+                     "digest": digest, "enabled": False, "done": [], "total": 0, "rows": [], "rejected": 0}
+        return cache
+
+    def gemini_plan(self, source):
+        with self.guard:
+            if self.jobs.get(source.id, {}).get("status") in {"running", "queued"}:
+                raise ValueError("Poczekaj na zakończenie bieżącej analizy PDF.")
+            digest, series, skipped = gemini.plan(source, self.author)
+            cache = self.gemini_state(source, digest)
+            cache["total"] = len(series)
+            pending = [i for i in range(len(series)) if i not in cache["done"]]
+            return cache, series, skipped, pending
+
+    def gemini_preview(self, source):
+        cache, series, skipped, pending = self.gemini_plan(source)
+        ranges = [{"id": i, "first": min(series[i]["pages"]), "last": max(series[i]["pages"])}
+                  for i in pending]
+        return {"model": gemini.MODEL, "digest": cache["digest"], "total": len(series), "skipped": skipped,
+                "pending": ranges, "configured": bool(os.environ.get("GEMINI_API_KEY"))}
+
+    def gemini_action(self, source, data):
+        action = data.get("action")
+        with self.guard:
+            if action == "pause":
+                stop = self.gemini_stops.get(source.id)
+                if not stop:
+                    raise ValueError("Brak trwającej analizy Gemini.")
+                stop.set()
+                return
+            if self.jobs.get(source.id, {}).get("status") in {"running", "queued"}:
+                raise ValueError("Trwa już analiza tego PDF.")
+            if action in ("local", "cached"):
+                cache = self.gemini_state(source)
+                if not cache["done"]:
+                    raise ValueError("Brak zapisanych wyników Gemini.")
+                cache["enabled"] = action == "cached"
+                write_json(source.gemini_cache, cache)
+                self.jobs[source.id] = {"revision": uuid4().hex, "status": "success", "log": [],
+                                        "stage": "Zmieniono tryb. Nie wysłano danych."}
+                return
+            if action != "run" or data.get("consent") is not True:
+                raise ValueError("Potwierdź wysłanie tekstu wybranego źródła do Google.")
+            key = data.get("key") or os.environ.get("GEMINI_API_KEY", "")
+            if not isinstance(key, str) or not re.fullmatch(r"[!-~]{8,512}", key.strip()):
+                raise ValueError("Wprowadź poprawny klucz Gemini API z Google AI Studio.")
+            cache, series, _, pending = self.gemini_plan(source)
+            start, limit = data.get("start"), data.get("limit")
+            if (data.get("digest") != cache["digest"] or type(start) is not int or start not in pending
+                    or type(limit) is not int or not 1 <= limit <= len(series)):
+                raise ValueError("Odśwież plan analizy i sprawdź liczbę zapytań.")
+            selected = pending[pending.index(start):][:limit]
+            stop = self.gemini_stops[source.id] = threading.Event()
+            self.start_job(source.id, self.run_gemini, source, cache, series, selected, stop, key.strip())
+            self.jobs[source.id]["gemini"] = True
+
+    def run_gemini(self, source, cache, series, selected, stop, key):
+        try:
+            for step, i in enumerate(selected):
+                if stop.is_set() or (step and stop.wait(gemini.INTERVAL)):
+                    break
+                batch = series[i]
+                span = f'PDF {min(batch["pages"])}–{max(batch["pages"])}'
+                with self.guard:
+                    self.jobs[source.id]["stage"] = f"Gemini · {step + 1}/{len(selected)} · {span}"
+                items = gemini.request_items(key, self.author, batch)
+                rows = [r for item in items if (r := gemini.candidate(item, batch, self.author))]
+                cache["enabled"] = True
+                cache["done"].append(i)
+                cache["rows"].extend(rows)
+                cache["rejected"] += len(items) - len(rows)
+                with self.guard:
+                    write_json(source.gemini_cache, cache)
+                    self.jobs[source.id]["completed_batches"] = len(cache["done"])
+                    self.add_log(source.id, f"{span} · zgodne z tekstem {len(rows)}, odrzucone {len(items)-len(rows)}.")
+            label = "Wstrzymano" if stop.is_set() else "Zakończono zlecenie"
+            return f"{label} · Gemini · zapisano {len(cache['done'])}/{len(series)} partii dokumentu."
+        finally:
+            with self.guard:
+                self.gemini_stops.pop(source.id, None)
 
     def save_pdf_evidence(self, source, data):
         record = {}
@@ -636,6 +740,8 @@ class Handler(BaseHTTPRequestHandler):
                 self.send_json(workspace.list_sources())
             elif path == "/api/pdf":
                 self.send_json(workspace.pdf_report(workspace.source(source_id)))
+            elif path == "/api/pdf/gemini":
+                self.send_json(workspace.gemini_preview(workspace.source(source_id)))
             elif path == "/api/research":
                 self.send_json(workspace.research_records())
             elif path == "/api/reading-authors":
@@ -769,6 +875,8 @@ class Handler(BaseHTTPRequestHandler):
                 if mode not in {"resume", "full"}:
                     raise ValueError("Nieznany tryb uruchomienia.")
                 workspace.start_pdf(workspace.source(source_id), mode)
+            elif path == "/api/pdf/gemini":
+                workspace.gemini_action(workspace.source(source_id), data)
             elif path == "/api/pdf/evidence":
                 workspace.save_pdf_evidence(workspace.source(source_id), data)
             elif path == "/api/research/evidence":

@@ -38,6 +38,16 @@ Na Windows uruchom `Uruchom-panel.cmd`, a na macOS `Uruchom-panel.command`. Prze
 
 Opcjonalna automatyczna kwerenda pojawi się po uruchomieniu panelu z ustawioną zmienną środowiskową `OPENAI_API_KEY`. Przycisk wysyła zapytanie do OpenAI Responses API i porównuje słowa cytatu z treścią strony lub wskazaną stroną PDF (także przez OCR). Sprawdź tożsamość mówiącego i zakres w źródle. Do zbiorczego widoku autorów trafiają sprawdzone wpisy internetowe. Żądanie API może generować opłaty. Model można ustawić przez `REYMONT_RESEARCH_MODEL`. [Dokumentacja wyszukiwania OpenAI](https://developers.openai.com/api/docs/guides/tools-web-search).
 
+## Gemini do analizy PDF
+
+1. Dodaj PDF i poczekaj na lokalny OCR. Kliknij jego nazwę z lewej, a pod nagłówkiem wybierz **Lokalnie + Gemini**. Otwarcie okna oblicza liczbę zapytań lokalnie.
+2. Sprawdź [plan projektu](https://aistudio.google.com/projects) i [limity](https://aistudio.google.com/rate-limit). Model [Gemini 3.1 Flash-Lite](https://ai.google.dev/gemini-api/docs/pricing#gemini-3.1-flash-lite) ma bezpłatny limit. Aplikacja nie widzi planu powiązanego z kluczem. W projekcie rozliczanym przez Google każde zapytanie może być płatne. Przy udostępnianiu aplikacji użytkownikom w EOG [warunki Google](https://ai.google.dev/gemini-api/terms) wymagają płatnej usługi.
+3. Utwórz [własny klucz w AI Studio](https://aistudio.google.com/apikey). Wklej go w oknie analizy na czas jednego uruchomienia albo ustaw zmienną środowiskową `GEMINI_API_KEY` przed otwarciem panelu. Nie wpisuj go w kodzie ani w plikach projektu.
+4. Wybierz partię początkową i limit zapytań. Domyślna jedna partia to jedno zapytanie obejmujące do 8 stron, czasem część jednej długiej strony. Po zaznaczeniu zgody i kliknięciu **Uruchom Gemini** do Google trafi nazwisko badanego, informacja o rodzaju dokumentu, tekst wybranych partii z numerami stron i fragmenty sąsiednich stron. Nie wysyłaj danych poufnych. Plik PDF pozostaje lokalnie.
+5. W **Do sprawdzenia** filtruj kolumnę **Metoda** po słowie Gemini. Sprawdź cytat na skanie i przypisanie autora. Zmiana trybu na **Lokalnie** ukrywa automatyczne propozycje Gemini. Włączenie zapisanych wyników jest bezpłatne i odbywa się lokalnie. Sprawdzone cytaty pozostają w obu trybach.
+
+**Wstrzymaj** zatrzymuje kolejne zapytania. Po wyczerpaniu limitu Google użyj **Wznów Gemini**, gdy limit się odnowi. Po błędzie pierwszej partii otwórz ponownie **Lokalnie + Gemini**. Postęp jest zapisywany po każdej ukończonej partii w pliku `gemini.json` obok raportu tego dokumentu. Zmiana odczytu po nowym OCR unieważnia stary wynik. [Instrukcja z ćwiczeniem](docs/instrukcja-obslugi-reymont.html#gemini).
+
 ## Wyniki
 
 - `outputs/reymont/lektury-reymonta.xlsx` to archiwalny arkusz pilotażowy. Bieżące świadectwa pobierzesz w CSV z panelu.

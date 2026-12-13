@@ -12,7 +12,7 @@ from pathlib import Path
 ROOT = Path(__file__).resolve().parents[1]
 BUNDLE_ROOT = Path("Lektury-Reymonta")
 COMMON_FILES = (
-    "app.py", "main.py", "research.py", "evidence.py", "pdf_download.py", "requirements.txt", "README.md",
+    "app.py", "main.py", "gemini.py", "research.py", "evidence.py", "pdf_download.py", "requirements.txt", "README.md",
     "tools/eksport.mjs", "tools/linki_excel.py",
     "resources/zweryfikowane.json", "resources/research-start.json",
     "ui/index.html", "ui/app.js", "ui/style.css",
@@ -48,9 +48,9 @@ def add_local_data(archive, temporary):
     archive.write(snapshot, (BUNDLE_ROOT / "output/strony.sqlite").as_posix())
     report_path = "output/raport.json"
     archive.write(ROOT / report_path, (BUNDLE_ROOT / report_path).as_posix())
-    web_path = "output/kwerenda.json"
-    if (ROOT / web_path).is_file():
-        archive.write(ROOT / web_path, (BUNDLE_ROOT / web_path).as_posix())
+    for data_path in ("output/kwerenda.json", "output/gemini.json"):
+        if (ROOT / data_path).is_file():
+            archive.write(ROOT / data_path, (BUNDLE_ROOT / data_path).as_posix())
     workbook = ROOT / "outputs/reymont/lektury-reymonta.xlsx"
     if workbook.is_file():
         archive.write(workbook, (BUNDLE_ROOT / workbook.relative_to(ROOT)).as_posix())
@@ -65,7 +65,7 @@ def add_local_data(archive, temporary):
                 archive.write(path, (BUNDLE_ROOT / path.relative_to(ROOT)).as_posix())
     for folder in (output / "zrodla", *(profile.parent / "zrodla" for profile in authors)):
         for document in sorted(folder.glob("*/")):
-            for name in ("dokument.pdf", "zrodlo.json", "cytaty.json", "raport.json", "strony.sqlite"):
+            for name in ("dokument.pdf", "zrodlo.json", "cytaty.json", "raport.json", "strony.sqlite", "gemini.json"):
                 path = document / name
                 if not path.is_file():
                     continue

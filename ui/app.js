@@ -131,6 +131,27 @@ function metric(label, count, glyph, hint = "") {
     <strong>${html(count)}</strong>${hint ? `<small>${html(hint)}</small>` : ""}</div>`;
 }
 
+function engineBar() {
+  const ai = state.pdf.gemini;
+  if (!ai) return "";
+  const job = state.jobs[state.source];
+  const busy = ["queued", "running"].includes(job?.status);
+  const running = busy && job.gemini;
+  const hybrid = ai.enabled || running;
+  const info = ai.done ? `Gemini · ${ai.done}/${ai.total} partii · ${ai.enabled ? `nowe tropy ${ai.added}` : "wyniki ukryte"} · odrzucone ${ai.rejected}`
+    : ai.ready ? "Analiza lokalna działa bez wysyłania tekstu do Google." : "Gemini będzie dostępne po odczytaniu PDF-u.";
+  return `<section class="engine" aria-label="Tryb analizy PDF">
+    <div><strong>Tryb analizy</strong><span class="meta">${html(info)}</span></div>
+    <div class="buttons"><div class="switcher" role="group" aria-label="Wybierz tryb analizy">
+      <button type="button" aria-pressed="${!hybrid}" data-action="gemini-local" ${busy || !hybrid ? "disabled" : ""}>Lokalnie</button>
+      <button type="button" aria-pressed="${!!hybrid}" data-action="${ai.done ? "gemini-cached" : "gemini-setup"}"
+        ${busy || hybrid || !ai.ready ? "disabled" : ""}>Lokalnie + Gemini</button>
+    </div>
+    ${running ? action("Wstrzymaj", 'data-action="gemini-pause"', null, "small")
+      : ai.enabled && ai.done < ai.total ? action("Wznów Gemini", `data-action="gemini-setup" ${busy || !ai.ready ? "disabled" : ""}`, "play", "small primary") : ""}</div>
+  </section>`;
+}
+
 function pdfView() {
   if (!state.source) return [`<section class="hero"><div class="hero-copy"><h1>Źródła PDF</h1>
     <p>Dodaj listy, wspomnienia lub inne dokumenty dotyczące tego autora. Aplikacja sama wykona OCR i wyszuka ślady lektury.</p></div>
@@ -147,7 +168,7 @@ function pdfView() {
     ${origin ? link("Oryginalny adres PDF", origin, "out", true, "inline-link") : ""}
     ${pdf.source_available ? "" : '<p>Brakuje pliku PDF. Użyj <strong>Dodaj PDF</strong>, aby dołączyć źródło.</p>'}</div>
     <div class="buttons">${available}${action("Ponów analizę", `data-action="launch-pdf" ${pdf.source_available && !analyzing ? "" : "disabled"}`, "play")}</div>
-  </section>`, `<div class="metrics" aria-label="Podsumowanie analizy PDF">
+  </section><div id="engine-bar">${engineBar()}</div>`, `<div class="metrics" aria-label="Podsumowanie analizy PDF">
     ${metric("Strony z tekstem OCR", `${number.format(processed)} / ${number.format(pdf.coverage.length)}`, "pages")}
     ${metric("Sprawdzone cytaty", number.format(pdf.evidence.length), "check")}
     ${metric("Do sprawdzenia", number.format(pdf.candidates.length), "list")}
@@ -284,6 +305,7 @@ function tableData() {
       ["title", "Tytuł", (row) => textCell(row.title)],
       ["status", "Zakres", (row) => badge(row.status, pdfStatus(row.status)), "status-col"],
       ["quote", "Cytat", (row) => quoteCell(row.quote), "quote-col"],
+      ["layer", "Metoda", (row) => row.layer === "Gemini" ? badge("Gemini", "candidate") : textCell(row.layer)],
       ["page", "Strona PDF", pageCell, "page-col"],
     ],
   };
@@ -389,6 +411,8 @@ function paintRows() {
 }
 
 function renderJob() {
+  const engine = view.querySelector("#engine-bar");
+  if (engine) engine.innerHTML = engineBar();
   const job = state.jobs[state.route === "pdf" ? state.source : state.route];
   let details = jobPanel.firstElementChild;
   if (!job || job.status === "idle" || details?.dataset.revision !== job.revision) {
@@ -610,8 +634,70 @@ function researchForm() {
   </form>`);
 }
 
+async function geminiForm() {
+  const url = scoped("/api/pdf/gemini", true);
+  const sourceName = state.pdf.source;
+  popup("Lokalnie + Gemini", '<p role="status">Obliczam liczbę zapytań na tym komputerze…</p>', sourceName);
+  const token = dialogContent.querySelector('[role="status"]');
+  let plan;
+  try { plan = await request(url); }
+  catch (error) {
+    if (token.isConnected) token.textContent = error.message;
+    return;
+  }
+  if (!dialog.open || !token.isConnected || scoped("/api/pdf/gemini", true) !== url) return;
+  if (!plan.pending.length) {
+    popup("Analiza Gemini", "<p>Wszystkie partie tego dokumentu zostały już sprawdzone.</p>");
+    return;
+  }
+  const choices = plan.pending.map((row) =>
+    `<option value="${row.id}">Partia ${row.id + 1} · PDF ${row.first}${row.first === row.last ? "" : "–" + row.last}</option>`).join("");
+  popup("Lokalnie + Gemini", `<form id="gemini-form" class="form-grid" autocomplete="off">
+    <div class="field wide ai-plan"><strong>${html(plan.model)} · pozostało ${plan.pending.length} z ${plan.total} partii</strong>
+      <p>Jedna partia to jedno zapytanie. Zacznij od jednej. Aplikacja zapisuje postęp i zatrzymuje się po wyczerpaniu limitu.</p>
+      ${plan.skipped ? `<p>Strony bez odczytu pominięte w analizie · ${plan.skipped}</p>` : ""}</div>
+    <label class="field">Zacznij od<select name="start">${choices}</select></label>
+    <label class="field">Maksymalna liczba zapytań<input name="limit" type="number" min="1" step="1" max="${plan.pending.length}" value="1" required></label>
+    <div class="field wide"><span id="gemini-range" aria-live="polite"></span>
+      ${action("Wszystkie pozostałe od wybranej partii", 'data-action="gemini-all"', null, "small")}</div>
+    <label class="field wide">Klucz Gemini API ${plan.configured ? "(opcjonalnie, skonfigurowano GEMINI_API_KEY)" : ""}
+      <input type="password" name="key" autocomplete="off" spellcheck="false" maxlength="512" ${plan.configured ? "" : "required"} placeholder="Wklej klucz na czas tego uruchomienia"></label>
+    <div class="field wide"><p class="meta">Wpisanego klucza aplikacja nie zapisuje. Model ma limit bezpłatny. Sprawdź plan projektu, bo klucz z rozliczeniami może generować opłaty. Przy udostępnianiu aplikacji użytkownikom w EOG Google wymaga płatnej usługi.</p>
+      <div class="buttons">${link("Utwórz klucz", "https://aistudio.google.com/apikey", "out", true, "inline-link")}
+      ${link("Limity", "https://aistudio.google.com/rate-limit", "out", true, "inline-link")}
+      ${link("Plan projektu", "https://aistudio.google.com/projects", "out", true, "inline-link")}
+      ${link("Warunki Google", "https://ai.google.dev/gemini-api/terms", "out", true, "inline-link")}</div></div>
+    <label class="choice ai-consent"><input type="checkbox" name="consent" required>
+      <span>Zgadzam się wysłać do Google nazwisko badanego autora (${html(authorName())}), tekst wybranych partii i krótki kontekst z sąsiednich stron. Oryginalny plik zostaje na komputerze.</span></label>
+    <div class="dialog-actions field wide"><button class="button primary" type="submit">${icon("play")}Uruchom Gemini</button>
+      ${action("Anuluj", 'data-action="close"')}</div>
+    <p class="field wide error-text" role="alert" hidden></p>
+  </form>`, sourceName);
+  const form = dialog.querySelector("#gemini-form");
+  form.dataset.digest = plan.digest;
+  form.dataset.url = url;
+  const { start, limit } = form.elements;
+  const update = () => {
+    const remaining = plan.pending.slice(start.selectedIndex);
+    limit.max = remaining.length;
+    if (limit.valueAsNumber > remaining.length) limit.value = remaining.length;
+    const last = remaining[limit.valueAsNumber - 1];
+    form.querySelector("#gemini-range").textContent = last
+      ? `Zakres PDF ${remaining[0].first}–${last.last} · pomijam zapisane partie` : "Wpisz poprawną liczbę zapytań.";
+  };
+  form.addEventListener("input", update);
+  form.querySelector('[data-action="gemini-all"]').onclick = () => { limit.value = limit.max; update(); };
+  update();
+}
+
+dialog.addEventListener("close", () => {
+  const key = dialog.querySelector('#gemini-form [name="key"]');
+  if (key) key.value = "";
+});
+
 function pdfRunForm() {
-  popup("Uruchom analizę PDF", `<form id="pdf-run-form" class="form-grid">
+  popup("Uruchom analizę lokalną PDF", `<form id="pdf-run-form" class="form-grid">
+    <p class="field wide meta">Ten krok nie korzysta z Gemini. Po zmianie odczytu stron analiza Gemini wymaga ponownego uruchomienia.</p>
     <div class="choices field wide">
       <label class="choice"><input name="mode" type="radio" value="resume" checked>
         <span><strong>Wznów i odśwież</strong><span class="meta">Odczyt brakujących stron, kontrolny OCR i nowa tabela.</span></span></label>
@@ -700,7 +786,8 @@ async function checkJobs() {
     for (const [key, jobId] of [["pdf", source], ["research", "research"]]) {
       const job = jobs[jobId];
       const previous = state.jobs[jobId];
-      const completed = job?.status === "success" && (previous?.revision !== job.revision || previous?.status !== "success");
+      const completed = (job?.status === "success" && (previous?.revision !== job.revision || previous?.status !== "success"))
+        || (job?.gemini && job.completed_batches && (job.revision !== previous?.revision || job.completed_batches !== previous?.completed_batches));
       if (completed) {
         const result = await request(scoped(`/api/${key}`, key === "pdf"));
         if (state.author !== author || state.source !== source || loadAuthor.pending) return;
@@ -709,7 +796,8 @@ async function checkJobs() {
       }
     }
     const overviewUpdated = state.route === "readingAuthors" && Object.entries(jobs).some(([id, job]) =>
-      job.status === "success" && (state.jobs[id]?.status !== "success" || state.jobs[id]?.revision !== job.revision));
+      (job.status === "success" && (state.jobs[id]?.status !== "success" || state.jobs[id]?.revision !== job.revision))
+      || (job.gemini && job.completed_batches && (state.jobs[id]?.revision !== job.revision || state.jobs[id]?.completed_batches !== job.completed_batches)));
     const jobId = state.route === "pdf" ? source : state.route;
     const changed = JSON.stringify(jobs[jobId]) !== JSON.stringify(state.jobs[jobId]);
     state.jobs = jobs;
@@ -803,6 +891,15 @@ document.addEventListener("click", async (event) => {
   if (task === "import-url") sourceForm(url || "");
   if (task === "add-web") researchForm();
   if (task === "launch-pdf") pdfRunForm();
+  if (task === "gemini-setup") await geminiForm();
+  if (["gemini-local", "gemini-cached", "gemini-pause"].includes(task)) {
+    item.disabled = true;
+    try {
+      await request(scoped("/api/pdf/gemini", true), { action: task.slice(7) });
+      if (task === "gemini-pause") message("Zatrzymuję analizę po bieżącej partii.");
+      await checkJobs();
+    } catch (error) { item.disabled = false; message(error.message); }
+  }
   if (task === "launch-web" || task === "web-status") {
     item.disabled = true;
     try {
@@ -826,7 +923,7 @@ document.addEventListener("click", async (event) => {
 
 document.addEventListener("submit", async (event) => {
   const form = event.target;
-  if (!["author-form", "upload-form", "source-url-form", "pdf-run-form", "pdf-evidence-form", "web-evidence-form"].includes(form.id)) return;
+  if (!["author-form", "upload-form", "source-url-form", "pdf-run-form", "pdf-evidence-form", "web-evidence-form", "gemini-form"].includes(form.id)) return;
   event.preventDefault();
   const submit = form.querySelector('button[type="submit"]');
   const errorBox = form.querySelector(".error-text");
@@ -870,6 +967,15 @@ document.addEventListener("submit", async (event) => {
       if (form.isConnected && dialog.open) dialog.close();
       if (state.author === importedInto) await selectSource(selected);
       message("PDF dodany. Wyniki pojawią się po analizie.");
+    } else if (form.id === "gemini-form") {
+      if (form.dataset.url !== scoped("/api/pdf/gemini", true)) throw new Error("Wybierz ponownie właściwy dokument.");
+      await request(form.dataset.url, { action: "run", digest: form.dataset.digest, key: values.key,
+        start: Number(values.start), limit: Number(values.limit), consent: form.elements.consent.checked });
+      form.reset();
+      dialog.close();
+      state.tab = "candidates";
+      render();
+      await checkJobs();
     } else if (form.id === "pdf-run-form") {
       await request(scoped("/api/pdf/run", true), values);
       dialog.close();
