@@ -2,6 +2,7 @@ import re
 import sqlite3
 import tempfile
 import unittest
+from contextlib import closing
 from pathlib import Path
 
 from main import READING, matches, normalized, store_index_identity
@@ -9,7 +10,7 @@ from main import READING, matches, normalized, store_index_identity
 
 class ReadingTest(unittest.TestCase):
     def test_index_moves_with_identical_pdf_but_rejects_changed_bytes(self):
-        with tempfile.TemporaryDirectory() as temp, sqlite3.connect(":memory:") as db:
+        with tempfile.TemporaryDirectory() as temp, closing(sqlite3.connect(":memory:")) as db:
             db.execute("CREATE TABLE metadata (key TEXT PRIMARY KEY, value TEXT)")
             old_path = Path(temp) / "old.pdf"
             new_path = Path(temp) / "new.pdf"

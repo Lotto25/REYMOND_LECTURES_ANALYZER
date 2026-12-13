@@ -8,7 +8,7 @@ import os
 import re
 import sqlite3
 from concurrent.futures import ProcessPoolExecutor
-from contextlib import nullcontext
+from contextlib import closing, nullcontext
 from pathlib import Path
 
 import pymupdf
@@ -134,7 +134,7 @@ def index_pages(args):
         "language": args.language,
     }
     args.index.parent.mkdir(parents=True, exist_ok=True)
-    with sqlite3.connect(args.index) as db:
+    with closing(sqlite3.connect(args.index)) as db, db:
         db.execute("CREATE TABLE IF NOT EXISTS metadata (key TEXT PRIMARY KEY, value TEXT)")
         db.execute("""
             CREATE TABLE IF NOT EXISTS pages (
@@ -166,7 +166,7 @@ def index_pages(args):
 
 
 def read_index(index):
-    with sqlite3.connect(index.resolve(strict=True).as_uri() + "?mode=ro", uri=True) as db:
+    with closing(sqlite3.connect(index.resolve(strict=True).as_uri() + "?mode=ro", uri=True)) as db:
         metadata = dict(db.execute("SELECT key, value FROM metadata"))
         has_variants = db.execute("SELECT 1 FROM sqlite_master WHERE name = 'variants'").fetchone()
         if has_variants:
@@ -183,7 +183,7 @@ def read_index(index):
 
 def retry(args):
     os.environ.setdefault("OMP_THREAD_LIMIT", "1")
-    with sqlite3.connect(args.index.resolve(strict=True)) as db:
+    with closing(sqlite3.connect(args.index.resolve(strict=True))) as db, db:
         metadata = dict(db.execute("SELECT key, value FROM metadata"))
         source = Path(metadata["pdf"])
         stat = source.stat()
