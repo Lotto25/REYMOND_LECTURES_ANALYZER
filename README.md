@@ -11,7 +11,7 @@ Aplikacja porządkuje świadectwa lektur według badanego autora. Każdy autor m
 
 1. Pobierz [paczkę macOS z GitHuba](https://github.com/Lotto25/REYMOND_LECTURES_ANALYZER/releases/latest/download/Lektury-Reymonta-macOS.zip) i rozpakuj cały ZIP. Paczka obsługuje Apple Silicon i Intel x64.
 2. Otwórz folder **Lektury-Reymonta** i kliknij dwukrotnie **Uruchom-panel.command**. Pierwszy start wymaga internetu. Instalator zapisze Pythona i OCR w katalogu aplikacji. Panel i instrukcja otworzą się w przeglądarce.
-3. Gdy system prosi o ręczne uruchomienie skryptu, otwórz **Terminal**, wpisz `/bin/bash` i spację, przeciągnij **Uruchom-panel.command** z Findera do Terminala i naciśnij Enter.
+3. Jeśli przy pierwszym otwarciu paczki pobranej z tego repozytorium Mac wyświetli informację, że Apple nie może zweryfikować skryptu, kliknij **Gotowe**. Otwórz **Ustawienia systemowe → Prywatność i ochrona** i przewiń do **Zabezpieczenia**. Przy `Uruchom-panel.command` kliknij **Otwórz mimo to**, a potem potwierdź otwarcie. [Instrukcja Apple](https://support.apple.com/pl-pl/102445)
 
 Lokalna paczka **z danymi** zawiera PDF, wyniki i indeks. Wybierz paczkę dla systemu drugiego komputera. Po rozpakowaniu i uruchomieniu gotowe wyniki zobaczysz w profilu Reymonta. Paczka z GitHuba pozwala dodać własne dokumenty już po otwarciu panelu.
 
@@ -27,6 +27,7 @@ Na Windows uruchom `Uruchom-panel.cmd`, a na macOS `Uruchom-panel.command`. Prze
 
 - W bocznym panelu wybierz **Badanego autora** albo kliknij **Dodaj autora**. Każdy profil ma osobną listę PDF-ów i własne wyniki.
 - Kliknij **Dodaj PDF** i wybierz dokumenty z komputera. Są automatycznie analizowane po kolei, także gdy zawierają same skany. Kliknij nazwę źródła z boku, aby zobaczyć jego cytaty, tropy i pokrycie stron. **Ponów analizę** pozwala wznowić pracę lub przeliczyć dany dokument.
+- Log pod nagłówkiem śledzi najnowszy wpis. Przytrzymaj pasek przewijania, aby przejrzeć starsze linie. Po puszczeniu log wróci do najnowszego wpisu. Po zakończeniu w **Pokryciu PDF** można odfiltrować strony z oceną pierwszego OCR poniżej 80, wpisując **Sprawdź odczyt** pod kolumną **Status odczytu**.
 - **Research internetowy** przygotowuje wyszukiwanie dla wybranego autora. Po znalezieniu bezpośredniego adresu wybierz **Pobierz PDF z adresu**. Aplikacja zapisze dokument i jego adres, doda go do listy źródeł i automatycznie wykona analizę. Przy adresie do katalogu lub serwisie wymagającym zalogowania pobierz plik w przeglądarce i użyj **Dodaj PDF**.
 - W obu widokach pole pod nagłówkiem filtruje kolumnę na bieżąco. Kliknięcie nagłówka zmienia kolejność.
 - **Ukryj utwory badanego autora** działa w sprawdzonych cytatach i w researchu na podstawie kolumny **Autor**. Uwzględnia je również **Pobierz CSV**. Pozostałe filtry tekstowe działają w tabeli na ekranie. **Excel z pilotażu** otwiera wcześniej przygotowany arkusz Reymonta, gdy plik znajduje się w projekcie.

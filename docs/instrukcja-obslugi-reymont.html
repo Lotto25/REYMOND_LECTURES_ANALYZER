@@ -306,7 +306,7 @@
       <section class="chapter" id="start" data-chapter>
         <header><span class="kicker">1 · Start</span><h2>Uruchomienie panelu</h2></header>
         <ol>
-          <li>Rozpakuj cały ZIP i kliknij dwukrotnie plik startowy. Na Windows użyj <strong>Uruchom-panel.cmd</strong>, a na macOS 15 lub nowszym <strong>Uruchom-panel.command</strong>. Pierwszy start wymaga internetu. Zostaw otwarte okno uruchomieniowe podczas pracy.</li>
+          <li>Rozpakuj cały ZIP i kliknij dwukrotnie plik startowy. Na Windows użyj <strong>Uruchom-panel.cmd</strong>, a na macOS 15 lub nowszym <strong>Uruchom-panel.command</strong>. Pierwszy start wymaga internetu. Gdy Apple zatrzyma otwarcie skryptu, zobacz <a href="#start-macos">pierwsze uruchomienie na Macu</a>. Zostaw otwarte okno uruchomieniowe podczas pracy.</li>
           <li>Przeglądarka otworzy dwie karty z panelem i instrukcją. Możesz też wpisać <a href="http://127.0.0.1:8765/" target="_blank" rel="noopener"><code>http://127.0.0.1:8765/</code></a>. Ponowne kliknięcie pliku startowego otworzy obie karty działającej aplikacji.</li>
           <li>Po lewej wybierz <strong>Badanego autora</strong> albo kliknij <strong>Dodaj autora</strong>. Wybierz <strong>1. Źródła PDF</strong> do analizy dokumentów lub <strong>2. Research internetowy</strong> do pracy ze źródłami w sieci.</li>
         </ol>
@@ -379,7 +379,10 @@
           <li><strong>Tropy automatyczne</strong> gromadzą dopasowania OCR i wariantów tytułów do kontroli.</li>
           <li><strong>Pokrycie PDF</strong> pokazuje liczbę znaków i ocenę poszczególnych odczytów stron.</li>
         </ul>
-        <p class="note">Podczas analizy pozostaw uruchomiony panel. Możesz zamknąć samą kartę przeglądarki i wrócić na adres lokalny.</p>
+        <h3>Przeczytaj log i sprawdź odczyt</h3>
+        <p>Log pod nagłówkiem sam przewija się do najnowszego wpisu. Aby przeczytać starsze linie, przytrzymaj pasek przewijania i przeciągnij go w górę. Po puszczeniu log wróci do końca.</p>
+        <p>Komunikaty <code>box outside rectangle</code> i <code>invalid box</code> dotyczą fragmentu obrazu analizowanego przez silnik OCR. Gdy odczyt całej strony zakończy się błędem, panel wypisze <strong>Błąd strony</strong> z jej numerem. Po zakończeniu otwórz <strong>Pokrycie PDF</strong> i wpisz <strong>Sprawdź odczyt</strong> pod <strong>Status odczytu</strong>, aby zobaczyć strony z niską oceną pierwszego OCR.</p>
+        <p class="note">Podczas analizy pozostaw uruchomioną aplikację. Możesz zamknąć samą kartę przeglądarki i wrócić na adres lokalny.</p>
       </section>
 
       <section class="chapter" id="cytat" data-chapter>
@@ -474,13 +477,19 @@ Remove-Variable sekretReymonta
           <summary>Jak odtworzyć instalację na Windows</summary>
           <p>Pobierz <a href="https://github.com/Lotto25/REYMOND_LECTURES_ANALYZER/releases/latest" target="_blank" rel="noopener">paczkę Windows x64 z sekcji Releases ↗</a>. Rozpakuj ZIP i kliknij <strong>Uruchom-panel.cmd</strong>. Po instalacji możesz wybrać autora i użyć <strong>Dodaj PDF</strong>.</p>
         </details>
-        <details class="faq">
+        <details class="faq" id="start-macos">
           <summary>Jak uruchomić na Macu</summary>
-          <p>Pobierz <a href="https://github.com/Lotto25/REYMOND_LECTURES_ANALYZER/releases/latest" target="_blank" rel="noopener">paczkę macOS z sekcji Releases ↗</a>. Wymaga macOS 15 lub nowszego na Apple Silicon albo Intel. Rozpakuj ZIP i otwórz <strong>Uruchom-panel.command</strong>. Jeśli system prosi o ręczny start, otwórz Terminal, wpisz <code>/bin/bash</code> i spację, przeciągnij plik z Findera do Terminala i naciśnij Enter.</p>
+          <ol>
+            <li>Pobierz <a href="https://github.com/Lotto25/REYMOND_LECTURES_ANALYZER/releases/latest/download/Lektury-Reymonta-macOS.zip" target="_blank" rel="noopener">paczkę macOS ↗</a>. Wymaga macOS 15 lub nowszego na Apple Silicon albo Intel.</li>
+            <li>Otwórz <strong>Pobrane</strong> w Finderze i kliknij dwukrotnie ZIP. Jeśli przeglądarka już go rozpakowała, otwórz folder <strong>Lektury-Reymonta</strong>. Przy kolejnym pobraniu folder może mieć numer na końcu.</li>
+            <li>Kliknij dwukrotnie <strong>Uruchom-panel.command</strong> w folderze aplikacji. Jeśli Apple wyświetli informację, że nie może zweryfikować pliku pobranego z tego repozytorium, kliknij <strong>Gotowe</strong>.</li>
+            <li>Otwórz <strong>Ustawienia systemowe → Prywatność i ochrona</strong> i przewiń do <strong>Zabezpieczenia</strong>. Przy <strong>Uruchom-panel.command</strong> kliknij <strong>Otwórz mimo to</strong> i potwierdź. Po instalacji pojawią się dwie karty z panelem i instrukcją.</li>
+          </ol>
+          <p><a href="https://support.apple.com/pl-pl/102445" target="_blank" rel="noopener">Instrukcja Apple dotycząca otwierania aplikacji ↗</a></p>
         </details>
         <details class="faq">
           <summary>Tabela jest pusta lub program zgłasza błąd indeksu</summary>
-          <p>Wyczyść filtry tabeli. Sprawdź nazwę i położenie PDF w folderze <code>resources</code>. Przy błędzie starego indeksu po przeniesieniu źródła wybierz <strong>Przelicz cały PDF</strong>. Komunikaty analizy są pod nagłówkiem głównego źródła.</p>
+          <p>Wyczyść filtry i sprawdź, czy wybrano właściwego autora oraz dokument. Jeśli pliku brakuje, użyj <strong>Dodaj PDF</strong>. Przy błędzie starego indeksu po przeniesieniu źródła wybierz <strong>Przelicz cały PDF</strong>. Komunikaty analizy są pod nagłówkiem wybranego źródła.</p>
         </details>
         <details class="faq">
           <summary>Automatyczna kwerenda jest niedostępna</summary>
@@ -566,7 +575,8 @@ Remove-Variable sekretReymonta
 
     function markChapter() {
       const activeId = location.hash ? location.hash.slice(1) : "";
-      const active = document.getElementById(activeId)?.closest("[data-chapter]");
+      const target = document.getElementById(activeId);
+      const active = target?.closest("[data-chapter]");
       if (active?.hidden) {
         guideSearch.value = "";
         guideSearch.dispatchEvent(new Event("input"));
@@ -576,6 +586,7 @@ Remove-Variable sekretReymonta
         if (item.hash === `#${active?.id}`) item.setAttribute("aria-current", "location");
         else item.removeAttribute("aria-current");
       }
+      if (target?.matches("details")) target.open = true;
     }
 
     for (const input of filterInputs) input.addEventListener("input", renderDemo);

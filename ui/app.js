@@ -33,6 +33,7 @@ const collator = new Intl.Collator("pl", { sensitivity: "base", numeric: true })
 const statusNames = { candidate: "Do sprawdzenia", verified: "Sprawdzone", rejected: "Odrzucone" };
 const emptyPDF = { evidence: [], candidates: [], coverage: [], review_statuses: [] };
 const view = document.querySelector("#view");
+const jobPanel = document.querySelector("#job-panel");
 const dialog = document.querySelector("#dialog");
 const dialogContent = document.querySelector("#dialog-content");
 const state = {
@@ -50,6 +51,8 @@ const state = {
   ready: false,
 };
 const pageSize = 10;
+let jobLogPointer = null;
+let jobLogResumeTimer = null;
 
 function currentRoute() {
   return location.hash === "#research" ? "research" : "pdf";
@@ -127,9 +130,9 @@ function metric(label, count, glyph, hint = "") {
 }
 
 function pdfView() {
-  if (!state.source) return `<section class="hero"><div class="hero-copy"><h1>Źródła PDF</h1>
+  if (!state.source) return [`<section class="hero"><div class="hero-copy"><h1>Źródła PDF</h1>
     <p>Dodaj listy, wspomnienia lub inne dokumenty dotyczące tego autora. Aplikacja sama wykona OCR i wyszuka ślady lektury.</p></div>
-    <div class="buttons">${action("Dodaj PDF", 'data-action="add-source"', "plus", "primary")}</div></section>`;
+    <div class="buttons">${action("Dodaj PDF", 'data-action="add-source"', "plus", "primary")}</div></section>`, ""];
   const { pdf } = state;
   const processed = pdf.coverage.filter((row) => row[2] > 0).length;
   const control = pdf.coverage.filter((row) => row[5] != null).length;
@@ -137,21 +140,19 @@ function pdfView() {
   const origin = safeWeb(pdf.source_url);
   const job = state.jobs[state.source];
   const analyzing = ["queued", "running"].includes(job?.status);
-  return `<section class="hero">
+  return [`<section class="hero">
     <div class="hero-copy"><h1 class="source-name">${html(pdf.source || state.sources.find((source) => source.id === state.source)?.name)}</h1>
     ${origin ? link("Oryginalny adres PDF", origin, "out", true, "inline-link") : ""}
     ${pdf.source_available ? "" : '<p>Brakuje pliku PDF. Użyj <strong>Dodaj PDF</strong>, aby dołączyć źródło.</p>'}</div>
     <div class="buttons">${available}${action("Ponów analizę", `data-action="launch-pdf" ${pdf.source_available && !analyzing ? "" : "disabled"}`, "play")}</div>
-  </section>
-  <div id="job-panel"></div>
-  <div class="metrics" aria-label="Podsumowanie analizy PDF">
+  </section>`, `<div class="metrics" aria-label="Podsumowanie analizy PDF">
     ${metric("Strony z tekstem OCR", `${number.format(processed)} / ${number.format(pdf.coverage.length)}`, "pages")}
     ${metric("Sprawdzone wzmianki", number.format(pdf.evidence.length), "check")}
     ${metric("Tropy automatyczne", number.format(pdf.candidates.length), "list")}
     ${metric("Strony z drugim OCR", number.format(control), "file")}
   </div>
   ${results()}
-  <p class="result-note">${icon("info")}Automatyczny trop wymaga sprawdzenia cytatu i ustalenia, kto czytał. Ocena OCR opisuje odczyt strony.</p>`;
+  <p class="result-note">${icon("info")}Automatyczny trop wymaga sprawdzenia cytatu i ustalenia, kto czytał. Ocena OCR opisuje odczyt strony.</p>`];
 }
 
 function webTargets(query) {
@@ -168,13 +169,11 @@ function researchView() {
   const verified = records.filter((row) => row.status === "verified").length;
   const candidates = records.filter((row) => row.status === "candidate").length;
   const domains = new Set(records.map((row) => safeWeb(row.url)).filter(Boolean).map((url) => new URL(url).hostname)).size;
-  return `<section class="hero research">
+  return [`<section class="hero research">
     <div class="hero-copy"><div class="eyebrow">Źródła zewnętrzne</div><h1>Research internetowy</h1>
     <p>Wyszukuj świadectwa lektur i zapisuj cytaty z dokładną lokalizacją źródła.</p></div>
     <div class="buttons">${action("Dodaj źródło", 'data-action="add-web"', "plus", "primary")}</div>
-  </section>
-  <div id="job-panel"></div>
-  <section class="research-box" aria-labelledby="web-search-title">
+  </section>`, `<section class="research-box" aria-labelledby="web-search-title">
     <h2 id="web-search-title">Kwerenda internetowa</h2>
     <div class="query-row">
       ${link("Szukaj w Google", `https://www.google.com/search?q=${encodeURIComponent(webQuery())}`, "out", true)}
@@ -189,7 +188,7 @@ function researchView() {
     ${metric("Do sprawdzenia", number.format(candidates), "list")}
     ${metric("Serwisy źródłowe", number.format(domains), "globe")}
   </div>
-  ${results()}`;
+  ${results()}`];
 }
 
 function results() {
@@ -343,17 +342,68 @@ function paintRows() {
 }
 
 function renderJob() {
-  const target = document.querySelector("#job-panel");
   const job = state.jobs[state.route === "pdf" ? state.source : "research"];
-  if (!target || !job) return;
-  target.innerHTML = job.status === "idle" ? "" : `<details class="job ${job.status}" ${["queued", "running"].includes(job.status) ? "open" : ""}>
-    <summary role="status">${html(job.stage)}</summary>
-    <pre>${html(job.log.join("\n") || "Oczekiwanie na wynik…")}</pre>
-  </details>`;
+  let details = jobPanel.firstElementChild;
+  if (!job || job.status === "idle" || details?.dataset.revision !== job.revision) {
+    jobPanel.replaceChildren();
+    jobLogPointer = null;
+    clearTimeout(jobLogResumeTimer);
+    jobLogResumeTimer = null;
+    details = null;
+  }
+  if (!job || job.status === "idle") return;
+  const active = ["queued", "running"].includes(job.status);
+  if (!details) {
+    jobPanel.innerHTML = `<details class="job"><summary role="status"></summary>
+      <pre tabindex="0" aria-label="Log postępu"></pre></details>`;
+    details = jobPanel.firstElementChild;
+    details.dataset.revision = job.revision;
+    details.open = active;
+  }
+  details.className = `job ${job.status}`;
+  const heading = details.querySelector("summary");
+  if (heading.textContent !== job.stage) heading.textContent = job.stage;
+  const log = details.querySelector("pre");
+  if (jobLogPointer === null && jobLogResumeTimer === null) {
+    const lines = job.log.join("\n") || "Oczekiwanie na wynik…";
+    if (log.textContent !== lines) log.textContent = lines;
+    log.scrollTop = log.scrollHeight;
+  }
   const button = view.querySelector(state.route === "pdf" ? '[data-action="launch-pdf"]' : '[data-action="launch-web"]');
-  if (button) button.disabled = ["queued", "running"].includes(job.status)
-    || (state.route === "research" ? !state.research.configured : !state.pdf.source_available);
+  if (button) button.disabled = active || (state.route === "research" ? !state.research.configured : !state.pdf.source_available);
 }
+
+function resumeJobLogAfter(delay) {
+  clearTimeout(jobLogResumeTimer);
+  jobLogResumeTimer = setTimeout(() => {
+    jobLogResumeTimer = null;
+    renderJob();
+  }, delay);
+}
+
+jobPanel.addEventListener("pointerdown", ({ target, pointerId, button }) => {
+  if (button === 0 && target.closest("pre")) jobLogPointer = pointerId;
+});
+
+function releaseJobLog(event) {
+  if (jobLogPointer === null || (event.type !== "blur" && jobLogPointer !== event.pointerId)) return;
+  jobLogPointer = null;
+  resumeJobLogAfter(0);
+}
+
+window.addEventListener("pointerup", releaseJobLog, true);
+window.addEventListener("pointercancel", releaseJobLog, true);
+window.addEventListener("blur", releaseJobLog);
+
+jobPanel.addEventListener("scroll", ({ target }) => {
+  if (target.matches("pre") && jobLogPointer === null && target.scrollHeight - target.clientHeight - target.scrollTop > 1) {
+    resumeJobLogAfter(600);
+  }
+}, true);
+
+jobPanel.addEventListener("toggle", ({ target }) => {
+  if (target.open) renderJob();
+}, true);
 
 function renderDownloads() {
   const pdf = state.route === "pdf";
@@ -392,7 +442,9 @@ function render() {
   document.querySelector("#crumb").textContent = pdf ? "Źródła PDF" : "Research internetowy";
   renderSidebar();
   renderDownloads();
-  view.innerHTML = pdf ? pdfView() : researchView();
+  const [heading, content] = pdf ? pdfView() : researchView();
+  view.querySelector("#view-heading").innerHTML = heading;
+  view.querySelector("#view-content").innerHTML = content;
   view.setAttribute("aria-busy", "false");
   if (!pdf || state.source) renderTable();
   renderJob();
@@ -765,6 +817,6 @@ request("/api/authors")
     setInterval(checkJobs, 1700);
   })
   .catch((error) => {
-    view.innerHTML = `<p class="loading error-text">${html(error.message)} Odśwież stronę, aby spróbować ponownie.</p>`;
+    view.querySelector("#view-heading").innerHTML = `<p class="loading error-text">${html(error.message)} Odśwież stronę, aby spróbować ponownie.</p>`;
     view.setAttribute("aria-busy", "false");
   });

@@ -159,7 +159,7 @@ h1 { color: var(--ink); font-family: Georgia, "Times New Roman", serif; font-siz
 .job summary { cursor: pointer; font-weight: 650; color: var(--green-ink); }
 .job.error summary { color: var(--error); }
 .job.running { border-color: #aac7b0; }
-.job pre { max-height: 180px; overflow: auto; margin: 8px 0 0; white-space: pre-wrap; color: var(--muted); font-size: 12px; }
+.job pre { max-height: 180px; overflow: auto; overflow-anchor: none; overscroll-behavior: contain; margin: 8px 0 0; white-space: pre-wrap; color: var(--muted); font-size: 12px; }
 
 .research-box { background: #fff; border: 1px solid var(--line); border-radius: 12px; margin: 16px 0; padding: 16px 17px; display: grid; gap: 11px; }
 .research-box p { color: var(--muted); font-size: 13px; line-height: 1.45; }
