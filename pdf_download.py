@@ -6,7 +6,7 @@ import socket
 import ssl
 from contextlib import contextmanager
 from email.message import Message
-from urllib.parse import unquote, urljoin, urlsplit
+from urllib.parse import quote, unquote, urljoin, urlsplit
 
 
 @contextmanager
@@ -21,7 +21,8 @@ def download_pdf(url, limit):
             raise ValueError("Podaj publiczny adres HTTP lub HTTPS do pliku PDF.")
         host = host.encode("idna").decode("ascii")
         addresses = socket.getaddrinfo(host, port, type=socket.SOCK_STREAM)
-        public = [address[4][0] for address in addresses if ipaddress.ip_address(address[4][0]).is_global]
+        ips = [ipaddress.ip_address(address[4][0]) for address in addresses]
+        public = [str(address) for address in ips if address.is_global and not address.is_multicast]
         if not public or len(public) != len(addresses):
             raise ValueError("Adres PDF musi prowadzić do publicznego serwisu internetowego.")
 
@@ -38,7 +39,9 @@ def download_pdf(url, limit):
                 raise last_error
             if parts.scheme == "https":
                 connection.sock = ssl.create_default_context().wrap_socket(connection.sock, server_hostname=host)
-            target = parts._replace(scheme="", netloc="", path=parts.path or "/", fragment="").geturl()
+            path = quote(parts.path or "/", safe="/:@!$&'()*+,;=%")
+            query = quote(parts.query, safe="/:@!?$&'()*+,;=%")
+            target = parts._replace(scheme="", netloc="", path=path, query=query, fragment="").geturl()
             connection.request("GET", target, headers={"Accept": "application/pdf,*/*;q=0.5",
                                                         "User-Agent": "Lektury-Reymonta PDF reader"})
             with connection.getresponse() as response:

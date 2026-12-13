@@ -9,7 +9,6 @@ import json
 import os
 import queue
 import re
-import shutil
 import socket
 import subprocess
 import sys
@@ -122,11 +121,6 @@ class Source:
     @property
     def index(self):
         return self.output / "strony.sqlite"
-
-    @property
-    def endpoint(self):
-        return f"/source.pdf?source={self.id}"
-
 
 class Library:
     def __init__(self, path):

@@ -239,7 +239,7 @@ def possible_titles(text):
 
 def matches(source, pages, patterns, reviewed=None, author=""):
     surname = re.findall(r"[^\W\d_]+", author)[-1] if author else ""
-    subject = re.compile(rf"\b{re.escape(surname)}(?:a|owi|em|u|ie|owi)?\b", re.IGNORECASE) if surname else None
+    subject = re.compile(rf"\b{re.escape(surname)}(?:a|owi|em|u|ie)?\b", re.IGNORECASE) if surname else None
     for number, ocr, embedded, confidence, error, alternate, alternate_confidence in pages:
         if error is not None:
             continue

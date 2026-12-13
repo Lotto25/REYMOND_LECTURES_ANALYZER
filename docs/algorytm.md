@@ -1,18 +1,20 @@
-# Jak aplikacja znajduje lektury Reymonta
+# Jak aplikacja znajduje ślady lektur
 
 [Schemat algorytmu (PNG)](schemat-algorytmu.png)
 
 ## Od skanu do tabeli
 
+Każdy profil skupia źródła dotyczące badanego autora. Po dodaniu PDF z dysku albo pobraniu go z bezpośredniego adresu aplikacja zapisuje dokument w tym profilu i kolejkuje analizę. Każdy dokument ma własny indeks, tropy i sprawdzone cytaty. PDF pobrany z internetu zachowuje adres, pod którym go znaleziono.
+
 1. **Odczyt każdej strony.** Polecenie `index` renderuje stronę w skali szarości przy 240 DPI i uruchamia polski OCR Tesseract. Zapisuje w SQLite numer strony PDF, wynik OCR, tekst już osadzony w PDF oraz ocenę OCR lub błąd. Ponowne uruchomienie wznawia pracę od brakujących stron i stron zakończonych błędem.
 2. **Odczyt kontrolny.** Polecenie `retry` wybiera stronę, jeśli ocena pierwszego OCR jest poniżej 85, odczyt ma mniej niż 220 znaków lub stosunek szerokości do wysokości przekracza 1,18. Drugi przebieg używa 300 DPI i zwiększa kontrast. Na szerokim skanie szuka przerwy pośrodku i może odczytać obie połówki osobno. Zachowuje obie wersje OCR.
-3. **Szukanie tropów.** Aplikacja przeszukuje każdy odczyt strony osobno. Łączy wyrazy podzielone na końcu wiersza, ujednolica odstępy i dopasowuje wyrażenia regularne bez rozróżniania wielkości liter. Szuka fraz takich jak „czytałem” i „rozczytywałem się”, ogólnych słów takich jak „książka” oraz zapisanych wariantów znanych tytułów. Do trafienia dołącza do 165 znaków przed dopasowaniem i 230 po nim. Identyczny fragment dla tej samej kategorii na jednej stronie pojawia się raz, a różniące się odczyty mogą dać więcej wierszy.
-4. **Sprawdzenie dowodu.** Przy weryfikacji otwiera się skan i ustala, kto czytał, czego dotyczy wzmianka oraz jaki zakres potwierdza tekst. Polecenie `show 133` pokazuje także odczyty sąsiednich stron. Ręcznie sprawdzony cytat trafia do [pliku z odczytanymi cytatami](../resources/zweryfikowane.json) razem z tytułem, statusem, numerem strony PDF oraz numerem drukowanym, gdy jest widoczny. Rozpoznane warianty tytułu można dopisać do `title_patterns` i wyszukać ich dalsze wystąpienia przy kolejnym eksporcie.
-5. **Raport.** Polecenie `export` sprawdza, czy ręcznie zapisane cytaty mają wymagane pola, czy ich strony są w indeksie i czy wiersze się nie powtarzają. Excel zawiera arkusze **Sprawdzone cytaty**, **Tropy automatyczne** i **Pokrycie PDF**. Porównanie cytatu ze skanem odbywa się w kroku 4.
+3. **Szukanie tropów.** Aplikacja przeszukuje każdy odczyt strony osobno. Łączy wyrazy podzielone na końcu wiersza i ujednolica odstępy. Szuka sygnałów takich jak „czytałem”, ogólnych słów takich jak „książka” i zapisanych wariantów znanych tytułów. W nowych PDF-ach wychwytuje także możliwe tytuły w cudzysłowie lub zaczynające się wielką literą bezpośrednio po czasowniku lektury. Pierwszeństwo mają te, przy których pojawia się nazwisko badanego autora. Identyczne fragmenty są łączone w obrębie kategorii i strony.
+4. **Sprawdzenie dowodu.** Otwórz skan i ustal, kto czytał, czego dotyczy wzmianka i jaki zakres lektury potwierdza tekst. Potem zapisz tytuł, cytat, status, numer strony PDF oraz numer drukowany, gdy jest widoczny. Samo wystąpienie tytułu lub nazwiska pozostaje tropem do sprawdzenia.
+5. **Raport.** Polecenie `export` sprawdza kompletność wpisanych pól, obecność stron w indeksie i powtórzenia ręcznych wpisów. Panel pokazuje trzy tabele dla konkretnego źródła. **Sprawdzone cytaty**, **Tropy automatyczne** i **Pokrycie PDF** można pobrać w CSV.
 
 Kod zasad wyszukiwania i odczytu jest w [main.py](../main.py). Pełne polecenia odtworzenia tabeli są w [README](../README.md).
 
-Panel może pominąć utwory Reymonta w sprawdzonych cytatach i wynikach internetowych na podstawie kolumny **Autor**. Filtr wpływa na widok i pobierany CSV. Cytaty i dane źródłowe zostają w zapisanym raporcie.
+Panel może ukryć utwory badanego autora w sprawdzonych cytatach i wynikach internetowych na podstawie kolumny **Autor**. Filtr wpływa na widok i pobierany CSV.
 
 ## Gdzie sprawdzić, czy coś umyka
 
@@ -28,9 +30,9 @@ Przykład z arkusza. Na stronie PDF **133** są wzmianki o kilku utworach. Przy 
 
 Żeby zmierzyć kompletność, trzeba ręcznie oznaczyć wszystkie wzmianki na próbce całych stron, a potem porównać je z tropami programu. Wtedy można policzyć, ile wzmianek program znalazł, ile pominął i ile tropów dotyczyło czegoś innego.
 
-## Czy można uruchomić wersję 0.1?
+## Wyniki pilotażu na listach Reymonta
 
-**Tak, jako lokalną wersję pilotażową.** Przeszła cały PDF i zapisała tekst OCR dla 1 697 stron. Raport ma 44 ręcznie sprawdzone wzmianki i 3 031 automatycznych dopasowań. Zgodność OCR w próbce ośmiu fragmentów wyniosła 95,8% po pominięciu cyfr i interpunkcji. Kompletność wykrywania wszystkich lektur nie została zmierzona na niezależnie oznaczonej próbce stron.
+Pilotaż zapisał tekst OCR dla 1 697 stron. Raport ma 44 ręcznie sprawdzone wzmianki i 3 031 automatycznych dopasowań. Zgodność OCR w próbce ośmiu fragmentów wyniosła 95,8% po pominięciu cyfr i interpunkcji. Pomiar dotyczy odczytu tekstu. Kompletność wykrywania wszystkich lektur wymaga niezależnie oznaczonej próbki stron.
 
 Sprawdzenie na obecnym komputerze, w PowerShell z katalogu projektu:
 
@@ -41,4 +43,4 @@ Sprawdzenie na obecnym komputerze, w PowerShell z katalogu projektu:
 
 Pierwsze polecenie pokaże odczyt strony 133. Drugie zapisze dopasowania w `output/krzyzacy.csv`. Gotowy raport można otworzyć od razu z [pliku Excel](../outputs/reymont/lektury-reymonta.xlsx).
 
-Do przekazania testerowi nadaje się raport z podanymi numerami stron. Klikalne odsyłacze wskazują obecną ścieżkę PDF na tym komputerze. Na innym komputerze można odszukać stronę po numerze albo odtworzyć indeks i raport, żeby odsyłacze wskazywały nową ścieżkę. Uruchomienie programu od zera wymaga Pythona, zależności i polskiego modelu OCR, a ponowne wygenerowanie Excela także Node.js z modułem `@oai/artifact-tool`. Instalacja na drugim komputerze pozostaje do sprawdzenia.
+W panelu kliknij trop, aby przejść do odpowiedniej strony PDF. Paczkę instalacyjną i sposób przenoszenia danych opisuje [instrukcja obsługi](instrukcja-obslugi-reymont.html).
