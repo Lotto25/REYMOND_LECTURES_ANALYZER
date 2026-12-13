@@ -583,8 +583,9 @@ class Handler(BaseHTTPRequestHandler):
                 source = workspace.source(source_id)
                 self.send_csv("tropy-reymonta.csv",
                               ["Strona PDF", "Typ", "Odczyt", "Dopasowanie", "Kontekst", "Odsyłacz", "Ocena OCR",
-                               "Siła dowodu (%)", "Uzasadnienie", "Źródło PDF", "Adres pobrania", "Badany autor"],
-                              ([*row[:7], *(row[7:9] + ["", ""])[:2], source.name, source.url, workspace.author]
+                               "Siła dowodu (%)", "Uzasadnienie", "Czego dotyczy", "Rodzaj przedmiotu",
+                               "Źródło PDF", "Adres pobrania", "Badany autor"],
+                              ([*row[:7], *(row[7:11] + ["", "", "", ""])[:4], source.name, source.url, workspace.author]
                                for row in workspace.pdf_report(source)["candidates"]))
             elif path == "/download/pokrycie.csv":
                 self.send_csv("pokrycie-reymonta.csv",

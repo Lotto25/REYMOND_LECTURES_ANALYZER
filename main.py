@@ -330,15 +330,17 @@ def export(args):
         ])
     evidence.sort(key=lambda row: row[6])
     patterns = [("Tekst", READING)]
+    known_titles = None
     if review.get("title_patterns"):
         titles = "|".join(f"(?:{pattern})" for pattern in review["title_patterns"])
-        patterns.append(("Wariant tytułu", re.compile(titles, re.IGNORECASE)))
+        known_titles = re.compile(titles, re.IGNORECASE)
+        patterns.append(("Wariant tytułu", known_titles))
     title_subject = "" if args.known_titles_only else args.author
     candidates = list(matches(source, pages, patterns, author=title_subject))
     if args.author:
         document = pymupdf.open(source) if source.is_file() else nullcontext(None)
         with document as pdf:
-            ranker = EvidenceRanker(pdf, pages, args.author)
+            ranker = EvidenceRanker(pdf, pages, args.author, known_titles)
             candidates = [(*row, *ranker.assess(row)) for row in candidates]
     priority = {"Możliwy tytuł · nazwisko w pobliżu": 0, "Możliwy tytuł": 1,
                 "Sygnał lektury": 2, "Wariant tytułu": 3}

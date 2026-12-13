@@ -1,11 +1,26 @@
+import re
 import unittest
 
 import pymupdf
 
-from evidence import EvidenceRanker
+from evidence import EvidenceRanker, reading_object
 
 
 class EvidenceTest(unittest.TestCase):
+    def test_extracts_the_subject_without_guessing_a_full_title(self):
+        self.assertEqual(reading_object("", "w „Wieku” początek pamiętnika Rossiego 12: co za język"),
+                         ("początek pamiętnika Rossiego (w „Wieku”)", "Przedmiot wzmianki w zapisie"))
+        self.assertEqual(reading_object("", "wczoraj tego słodkiego kłamcę, jak nazywa śty Augustyn Homera 56 ––"),
+                         ("Homera", "Autor tekstu · tytuł nieustalony"))
+        self.assertEqual(reading_object("", "powieści Deleddy. Po lekturze dzieła Reymonta")[0],
+                         "powieści Deleddy")
+        self.assertEqual(reading_object("O Krzyżakach nie mogę nic mówić, bo ", "numer pierwszy",
+                                        re.compile(r"\bKrzyżak\w+\b", re.I))[0], "Krzyżakach")
+        self.assertEqual(reading_object("Czy Frankowie są w Krakowie? Wyzwolenie ", ". Pani wie, jak go cenię.",
+                                        re.compile(r"\bWyzwoleni\w*\b", re.I))[0], "Wyzwolenie")
+        self.assertEqual(reading_object("", "je jednym mgnieniem oka i wypisuję dosłownie: „Proszę być zdrowym”"),
+                         ("", ""))
+
     def test_strong_only_for_attributed_reading_in_body(self):
         with pymupdf.open() as pdf:
             pdf.new_page()

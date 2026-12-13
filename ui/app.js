@@ -233,6 +233,11 @@ function strengthLabel(score) {
   return "Słaby trop";
 }
 
+function subjectCell(row, index) {
+  return titleCell(row.subject || "Tytuł i autor nieustalone", index)
+    + (row.subjectKind ? `<span class="meta">${html(row.subjectKind)}</span>` : "");
+}
+
 function tableData() {
   if (activeTable() === "evidence") return {
     rows: state.pdf.evidence.map(([title, author, status, quote, location, printed, page, , note]) => (
@@ -247,12 +252,16 @@ function tableData() {
     ],
   };
   if (activeTable() === "candidates") return {
-    rows: state.pdf.candidates.map(([page, status, layer, term, quote, , score, strength, reason]) =>
-      ({ page, status, layer, term, quote, score, strength, reason })),
+    rows: state.pdf.candidates.map(([page, status, layer, term, quote, , score, strength, reason, subject, subjectKind]) => ({
+      page, status, layer, term, quote, score, strength, reason,
+      subject: subject ?? (status === "Wariant tytułu" || status.startsWith("Możliwy tytuł") ? term : ""),
+      subjectKind,
+    })),
     columns: [
-      ["term", "Dopasowanie", (row, index) => titleCell(row.term, index), "title-col"],
+      ["subject", "Czego dotyczy", subjectCell, "title-col"],
       ["strength", "Siła dowodu", (row) => row.strength == null ? "—" :
         badge(`${row.strength}% · ${strengthLabel(row.strength)}`, row.strength >= 85 ? "verified" : "candidate"), "status-col"],
+      ["term", "Dopasowanie", (row) => textCell(row.term)],
       ["quote", "Kontekst", (row) => quoteCell(row.quote), "quote-col"],
       ["status", "Typ", (row) => badge(row.status, "candidate"), "status-col"],
       ["layer", "Odczyt", (row) => textCell(row.layer)],
@@ -312,6 +321,7 @@ function renderTable() {
 function searchableValues(row, key) {
   if (key === "page") return [row.page, row.printed];
   if (key === "strength" && row.strength != null) return [row.strength, strengthLabel(row.strength)];
+  if (key === "subject") return [row.subject || "tytuł i autor nieustalone", row.subjectKind];
   if (key === "source") return [row.source, row.location, row.url];
   return [row[key]];
 }
@@ -493,8 +503,9 @@ function showDetails(index) {
         + action("Pobierz jako źródło PDF", `data-action="import-url" data-url="${html(url)}"`, "download") : ""}${actions}</div>`, row.author);
     return;
   }
-  const title = row.title || row.term || `Strona PDF ${row.page}`;
+  const title = row.title || row.subject || (row.term ? "Tytuł i autor nieustalone" : `Strona PDF ${row.page}`);
   popup(title, `<div>${badge(row.status, pdfStatus(row.status))}</div>
+    ${row.term ? `<p class="meta">${html(row.subjectKind ? `${row.subjectKind} · ` : "")}Dopasowanie „${html(row.term)}”</p>` : ""}
     ${row.strength != null ? `<p><strong>${html(`${row.strength}% · ${strengthLabel(row.strength)}`)}</strong> ${html(row.reason)}</p>` : ""}
     ${row.quote ? `<blockquote>${html(row.quote)}</blockquote>` : ""}
     ${row.location ? `<p><strong>${html(row.location)}</strong></p>` : ""}

@@ -16,6 +16,8 @@ Kod zasad wyszukiwania i odczytu jest w [main.py](../main.py). Pełne polecenia 
 
 **Siła dowodu** jest oceną reguł wyrażoną w procentach. Najwyższa ocena wymaga wyraźnej deklaracji lektury w pierwszej osobie, rozpoznawalnej nazwy lub autora i zgodności z tekstem głównym dokumentu rozpoznanego jako osobiste zapiski badanego autora. Reguły obniżają ocenę m.in. dla zaprzeczeń, cytowanych wypowiedzi i deklaracji bez potwierdzenia w tekście głównym. Skan bez warstwy tekstowej daje mniej danych o rozkładzie przypisów. Ocena pomaga kolejować kontrolę i nie jest pomiarem statystycznym. Status sprawdzonego cytatu nadaje się po weryfikacji strony. [Kod reguł oceny](../evidence.py)
 
+**Czego dotyczy** pokazuje nazwę znajdowaną przy sygnale lektury. Program wykorzystuje m.in. opis tekstu, nazwę pisma, autora i znane warianty tytułów. Zachowuje formę ze źródła, np. „Homera”, jeśli tytuł utworu pozostaje nieustalony. Przy samym sygnale lektury bez uchwytnej nazwy pole informuje, że tytuł i autor pozostają nieustaleni.
+
 Panel może ukryć utwory badanego autora w sprawdzonych cytatach i wynikach internetowych na podstawie kolumny **Autor**. Filtr wpływa na widok i pobierany CSV.
 
 ## Gdzie sprawdzić, czy coś umyka
